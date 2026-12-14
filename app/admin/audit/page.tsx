@@ -15,7 +15,7 @@ export default async function AuditPage() {
       <section className="space-y-2" aria-labelledby="mh">
         <h2 id="mh" className="font-semibold">Moderation actions</h2>
         {history.length === 0 ? <EmptyState title="None yet" /> : (
-          <div className="overflow-x-auto rounded-md border bg-surface">
+          <div className="relative overflow-x-auto rounded-md border bg-surface">
             <table className="w-full text-sm">
               <thead className="border-b bg-surface-muted text-left text-xs text-muted-foreground"><tr>
                 <th scope="col" className="px-3 py-2">When</th><th scope="col" className="px-3 py-2">Moderator</th><th scope="col" className="px-3 py-2">Action</th>
@@ -34,7 +34,7 @@ export default async function AuditPage() {
       <section className="space-y-2" aria-labelledby="ah">
         <h2 id="ah" className="font-semibold">Audit log</h2>
         {log.length === 0 ? <EmptyState title="None yet" /> : (
-          <div className="overflow-x-auto rounded-md border bg-surface">
+          <div className="relative overflow-x-auto rounded-md border bg-surface">
             <table className="w-full text-sm">
               <thead className="border-b bg-surface-muted text-left text-xs text-muted-foreground"><tr>
                 <th scope="col" className="px-3 py-2">When</th><th scope="col" className="px-3 py-2">Actor</th><th scope="col" className="px-3 py-2">Action</th>

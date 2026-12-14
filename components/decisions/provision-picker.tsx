@@ -14,7 +14,7 @@ export function ProvisionPicker({ name = "provisionIds", initial = [], label = "
   const id = useId();
 
   useEffect(() => {
-    if (!q.trim()) { setResults([]); return; }
+    if (!q.trim()) return;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       fetch(`/api/provisions/pick?q=${encodeURIComponent(q)}`, { signal: ctrl.signal })
@@ -30,7 +30,7 @@ export function ProvisionPicker({ name = "provisionIds", initial = [], label = "
     setQ(""); setResults([]);
   };
   const listId = `${id}-list`;
-  const open = results.length > 0;
+  const open = q.trim().length > 0 && results.length > 0;
 
   return (
     <div className="space-y-2">

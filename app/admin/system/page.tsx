@@ -29,7 +29,7 @@ export default async function SystemPage() {
       <section className="space-y-2" aria-labelledby="int-h">
         <h2 id="int-h" className="font-semibold">Integrations</h2>
         <p className="text-sm text-muted-foreground">Secrets are never shown here. Only whether each integration is configured.</p>
-        <div className="overflow-x-auto rounded-md border bg-surface">
+        <div className="relative overflow-x-auto rounded-md border bg-surface">
           <table className="w-full text-sm"><tbody className="divide-y">
             <Row name="Authentication" state={i.auth.developmentOnly ? "warn" : "ok"} detail={i.auth.developmentOnly ? "Local development provider. Use Supabase Auth in production." : "Supabase Auth"} />
             <Row name="File storage" state={i.storage.provider === "supabase" ? "ok" : "warn"} detail={i.storage.provider === "supabase" ? "Supabase Storage (private bucket, signed URLs)" : "Local filesystem (development)"} />

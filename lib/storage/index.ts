@@ -24,11 +24,11 @@ export interface StorageAdapter {
 }
 
 function localRoot() {
-  return path.resolve(process.cwd(), env().LOCAL_STORAGE_DIR);
+  return path.resolve(/* turbopackIgnore: true */ process.cwd(), env().LOCAL_STORAGE_DIR);
 }
 function localPath(bucket: string, objectPath: string) {
   const root = localRoot();
-  const p = path.resolve(root, bucket, objectPath);
+  const p = path.resolve(/* turbopackIgnore: true */ root, bucket, objectPath);
   if (!p.startsWith(root + path.sep)) throw new Error("invalid storage path");
   return p;
 }

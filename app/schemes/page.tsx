@@ -30,7 +30,7 @@ export default async function SchemesPage({ searchParams }: { searchParams: Prom
           {q ? <Link href="/schemes" className="underline">Clear the filter</Link> : "An administrator can import the scheme register and content from the admin area."}
         </EmptyState>
       ) : (
-        <div className="overflow-x-auto rounded-md border bg-surface">
+        <div className="relative overflow-x-auto rounded-md border bg-surface">
           <table className="w-full text-sm">
             <caption className="sr-only">Planning schemes and their import status</caption>
             <thead className="border-b bg-surface-muted text-left text-xs text-muted-foreground">

@@ -52,7 +52,10 @@ function provisionHref(scheme: ProvisionCenterProps["scheme"], r: { slug: string
 function withParams(basePath: string, sp: Record<string, string | undefined>, set: Record<string, string | null>) {
   const next = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) if (v) next.set(k, v);
-  for (const [k, v] of Object.entries(set)) (v === null ? next.delete(k) : next.set(k, v));
+  for (const [k, v] of Object.entries(set)) {
+    if (v === null) next.delete(k);
+    else next.set(k, v);
+  }
   const qs = next.toString();
   return qs ? `${basePath}?${qs}` : basePath;
 }
@@ -234,7 +237,7 @@ export function ProvisionCenter(p: ProvisionCenterProps) {
         {p.versions.length === 0 ? (
           <p className="text-[0.8125rem] text-muted-foreground">No versions recorded.</p>
         ) : (
-          <div className="overflow-x-auto rounded-md border">
+          <div className="relative overflow-x-auto rounded-md border">
             <table className="w-full text-[0.8125rem]">
               <caption className="sr-only">Published versions of this provision</caption>
               <thead className="bg-surface-muted text-left text-xs text-muted-foreground">

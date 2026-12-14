@@ -99,7 +99,7 @@ export default async function ImportsPage() {
       <section className="space-y-3" aria-labelledby="jobs-h">
         <h2 id="jobs-h" className="font-semibold">Recent import jobs</h2>
         {jobs.length === 0 ? <EmptyState title="No import jobs yet" /> : (
-          <div className="overflow-x-auto rounded-md border bg-surface">
+          <div className="relative overflow-x-auto rounded-md border bg-surface">
             <table className="w-full text-sm">
               <thead className="border-b bg-surface-muted text-left text-xs text-muted-foreground">
                 <tr><th className="px-3 py-2" scope="col">Started</th><th className="px-3 py-2" scope="col">Kind</th><th className="px-3 py-2" scope="col">Status</th>

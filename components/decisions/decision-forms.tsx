@@ -64,7 +64,7 @@ export function SuggestCorrectionForm({ decisionId }: { decisionId: string }) {
 export function LinkDecisionForm({ decisionId, councils }: { decisionId: string; councils: { id: string; name: string }[] }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(linkDecisionAction, {});
   return (
-    <form key={state.ok ? String(Date.now()) : "form"} action={action} className="space-y-3">
+    <form key={state.ok ? state.id ?? "done" : "form"} action={action} className="space-y-3">
       <input type="hidden" name="decisionId" value={decisionId} />
       <ProvisionPicker label="Add provisions" />
       {councils.length > 0 && (

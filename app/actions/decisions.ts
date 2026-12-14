@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { withUserDb } from "@/lib/db";
@@ -57,7 +58,7 @@ export async function linkDecisionAction(_prev: ActionState, fd: FormData): Prom
       for (const c of parsed.data.councilIds) await linkDecisionToCouncil(tx, parsed.data.decisionId, c);
     });
     refresh();
-    return { ok: true, message: "Links added." };
+    return { ok: true, id: randomUUID(), message: "Links added." };
   } catch (err) {
     return errorState(err);
   }
