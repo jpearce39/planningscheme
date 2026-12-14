@@ -29,6 +29,8 @@ const schema = z.object({
   ANTHROPIC_API_KEY: z.string().optional(),
   AI_SUMMARY_MODEL: z.string().default("claude-opus-5-5"),
   INGEST_USER_AGENT: z.string().default("PlanThread-ingest/0.1"),
+  OPERATOR_NAME: z.string().optional(),
+  OPERATOR_CONTACT_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
 });
 
 export type Env = z.infer<typeof schema>;

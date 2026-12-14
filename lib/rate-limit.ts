@@ -13,6 +13,7 @@ export const LIMITS = {
   upload: { limit: 20, windowSeconds: 3600 },
   decision: { limit: 10, windowSeconds: 3600 },
   generic: { limit: 60, windowSeconds: 600 },
+  search: { limit: 300, windowSeconds: 600 },
 } as const;
 
 export type LimitName = keyof typeof LIMITS;

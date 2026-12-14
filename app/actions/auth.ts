@@ -75,3 +75,12 @@ export async function resendVerificationAction(_prev: ActionState, fd: FormData)
   const res = await authProvider().resendVerification(email.data);
   return res.ok ? { ok: true, message: res.message } : { ok: false, error: res.error };
 }
+
+/** Email verification runs on an explicit POST so link scanners that prefetch URLs cannot consume the token. */
+export async function verifyEmailAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const token = str(fd, "token");
+  if (!token) return { ok: false, error: "This verification link is invalid or has expired." };
+  if (!(await rateLimit("passwordReset", await clientIpHash()))) return { ok: false, error: RATE_LIMIT_MESSAGE };
+  const res = await authProvider().verifyEmail(token);
+  return res.ok ? { ok: true, message: res.message } : { ok: false, error: res.error };
+}

@@ -76,3 +76,20 @@ export function TrustedBadge({ trust }: { trust: string }) {
   if (trust !== "trusted") return null;
   return <Badge tone="neutral" title="Trusted members publish without pre-moderation. Trust is not a legal or professional qualification.">Trusted</Badge>;
 }
+
+/** Red Dot marks a decision VCAT flags as of interest. It is not binding precedent. */
+export function RedDotBadge() {
+  return (
+    <Badge tone="danger" title="VCAT flags Red Dot decisions as being of interest. A Red Dot decision is not binding precedent.">
+      <span aria-hidden className="size-2 rounded-full bg-danger" /> Red Dot
+    </Badge>
+  );
+}
+
+export function DecisionVerificationBadge({ value }: { value: string }) {
+  if (value === "source_checked") {
+    return <Badge tone="success" title="A moderator opened the cited source and confirmed the citation and case name match."><BadgeCheck className="size-3" aria-hidden /> Source checked</Badge>;
+  }
+  if (value === "disputed") return <Badge tone="warning" title="A correction or dispute about this record is open.">Disputed</Badge>;
+  return <Badge tone="neutral" title="No moderator has checked this record against its source yet.">Not yet source-checked</Badge>;
+}

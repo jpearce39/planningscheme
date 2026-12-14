@@ -225,3 +225,22 @@ export async function amendmentsForProvision(db: Queryable, provisionId: string)
     where v.provision_id = ${provisionId} and v.published_at is not null
     order by a.gazettal_date desc nulls last, a.code`;
 }
+
+export interface ProvisionPick {
+  id: string;
+  clauseNumber: string | null;
+  title: string;
+  ownerSchemeName: string | null;
+  provisionType: string;
+}
+
+/** Small lookup used by provision pickers (e.g. linking a decision to provisions). */
+export async function pickProvisions(db: Queryable, q: string, limit = 15): Promise<ProvisionPick[]> {
+  const term = q.trim();
+  if (!term) return [];
+  return db<ProvisionPick[]>`
+    select p.id, p.clause_number, p.title, os.name as owner_scheme_name, p.provision_type::text as provision_type
+    from public.provisions p left join public.planning_schemes os on os.id = p.owner_scheme_id
+    where p.status = 'active' and (p.clause_number like ${term + "%"} or p.title ilike ${"%" + term + "%"})
+    order by (p.clause_number = ${term}) desc, p.owner_scheme_id nulls first, p.sort_key limit ${limit}`;
+}
