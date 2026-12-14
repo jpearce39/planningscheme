@@ -12,7 +12,25 @@ revoke all on all sequences in schema public from anon, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant usage on schema public to anon, authenticated;
 
+-- The revoke above also hits extension functions installed in public
+-- (pg_trgm similarity, citext comparison operators). Restore those.
+do $$
+declare r record;
+begin
+  for r in
+    select p.oid::regprocedure as fn
+    from pg_proc p
+    join pg_depend d on d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e'
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+  loop
+    execute format('grant execute on function %s to public', r.fn);
+  end loop;
+end $$;
+
 -- Functions used inside policies or called by signed-in users.
+-- contribution_link only maps an id the caller already holds to a URL path.
+grant execute on function public.contribution_link(uuid) to authenticated;
 grant execute on function public.has_role(public.app_role) to anon, authenticated;
 grant execute on function public.is_moderator() to anon, authenticated;
 grant execute on function public.is_admin() to anon, authenticated;

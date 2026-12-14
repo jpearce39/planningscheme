@@ -11,6 +11,7 @@ import type { VersionListItem } from "@/lib/domain/provisions";
 import { parseDiscussionFilters } from "@/lib/validation/community";
 import { DiscussionCard } from "@/components/community/discussion-card";
 import { ThreadView } from "@/components/community/thread-view";
+import { listAttachments } from "@/lib/domain/attachments";
 import { Pagination } from "@/components/community/pagination";
 import { EmptyState } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/misc";
@@ -62,6 +63,7 @@ export async function RightPanel(p: RightPanelProps) {
       return {
         d,
         replies: await listReplies(tx, d.id, userId),
+      attachments: await listAttachments(tx, { contributionId: d.id }),
         bookmarked: userId ? await isBookmarked(tx, userId, { type: "contribution", contributionId: d.id }) : false,
         following: userId ? await isFollowing(tx, userId, { type: "contribution", contributionId: d.id }) : false,
       };
@@ -73,7 +75,7 @@ export async function RightPanel(p: RightPanelProps) {
         </Link>
         {data ? (
           <>
-            <ThreadView d={data.d} replies={data.replies} viewer={p.viewer} bookmarked={data.bookmarked} following={data.following} provisionHref={null} />
+            <ThreadView d={data.d} replies={data.replies} viewer={p.viewer} bookmarked={data.bookmarked} following={data.following} attachments={data.attachments} provisionHref={null} />
             <Link href={`/discussions/${data.d.id}`} className="block text-xs text-accent-foreground hover:underline">Open as a full page</Link>
           </>
         ) : (

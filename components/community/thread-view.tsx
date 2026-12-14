@@ -13,6 +13,7 @@ import { ReportDialog } from "./report-dialog";
 import { BookmarkButton, CopyLinkButton, FollowButton } from "./toggle-buttons";
 import { DeleteContributionButton, EditContributionDialog } from "./contribution-actions";
 import { Alert } from "@/components/ui/misc";
+import { Attachments, type AttachmentView } from "./attachments";
 
 function replyTree(replies: ReplyItem[]) {
   const byParent = new Map<string | null, ReplyItem[]>();
@@ -60,8 +61,8 @@ function ReplyNode({ r, tree, viewer, discussionId, depth }: { r: ReplyItem; tre
   );
 }
 
-export function ThreadView({ d, replies, viewer, bookmarked, following, provisionHref }: {
-  d: DiscussionDetail; replies: ReplyItem[]; viewer: CurrentUser | null; bookmarked: boolean; following: boolean; provisionHref: string | null;
+export function ThreadView({ d, replies, viewer, bookmarked, following, provisionHref, attachments = [] }: {
+  d: DiscussionDetail; replies: ReplyItem[]; viewer: CurrentUser | null; bookmarked: boolean; following: boolean; provisionHref: string | null; attachments?: AttachmentView[];
 }) {
   const own = viewer?.id === d.authorId;
   const tree = replyTree(replies);
@@ -154,6 +155,8 @@ export function ThreadView({ d, replies, viewer, bookmarked, following, provisio
             </p>
           </dl>
         )}
+
+        {!d.deletedAt && <Attachments items={attachments} contributionId={d.id} canUpload={own && !blocker} viewerId={viewer?.id ?? null} />}
 
         <div className="flex flex-wrap items-center gap-1.5 border-y py-2">
           <VoteButtons contributionId={d.id} upvotes={d.upvotes} downvotes={d.downvotes} myVote={d.myVote} own={own} signedIn={!!viewer} />

@@ -15,7 +15,9 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   serverExternalPackages: ["postgres", "sanitize-html"],
   experimental: {
-    serverActions: { bodySizeLimit: "1mb" },
+    // Bundle uploads and decision source text need more than the 1 MB default.
+    // Hosting platforms cap request bodies (Vercel: 4.5 MB); larger imports use the CLI.
+    serverActions: { bodySizeLimit: "4mb" },
     authInterrupts: true,
     agentUpgrade: false,
   },

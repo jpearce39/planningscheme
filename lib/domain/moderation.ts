@@ -285,3 +285,29 @@ export async function updateTrustSettings(tx: Tx, actorId: string, s: Awaited<Re
            where id`;
   await audit(tx, actorId, "settings.trust_updated", "trust_settings", "singleton", s);
 }
+
+export async function listImportSources(db: Queryable) {
+  return db<{ id: string; slug: string; name: string; adapter: string; baseUrl: string | null; enabled: boolean; rightsStatus: string; rightsNote: string | null; minRequestIntervalMs: number; lastCheckedAt: Date | null; lastAvailable: boolean | null }[]>`
+    select id, slug, name, adapter, base_url, enabled, rights_status::text as rights_status, rights_note, min_request_interval_ms, last_checked_at, last_available
+    from public.import_sources order by name`;
+}
+
+export async function listImportJobs(db: Queryable, limit = 30) {
+  return db<{ id: string; kind: string; status: string; trigger: string; sourceName: string | null; schemeName: string | null; stats: Record<string, unknown>; validationReport: Record<string, unknown>; errorMessage: string | null; createdAt: Date; finishedAt: Date | null; createdByUsername: string | null }[]>`
+    select j.id, j.kind::text as kind, j.status::text as status, j.trigger::text as trigger, s.name as source_name, ps.name as scheme_name,
+           j.stats, j.validation_report, j.error_message, j.created_at, j.finished_at, p.username::text as created_by_username
+    from public.import_jobs j
+    left join public.import_sources s on s.id = j.source_id
+    left join public.planning_schemes ps on ps.id = j.scheme_id
+    left join public.profiles p on p.id = j.created_by
+    order by j.created_at desc limit ${limit}`;
+}
+
+export async function decisionsForSummaryWork(db: Queryable) {
+  return db<{ id: string; caseName: string; neutralCitation: string; sources: number; drafts: number; approved: boolean }[]>`
+    select d.id, d.case_name, d.neutral_citation,
+           (select count(*)::int from public.decision_sources s where s.decision_id = d.id) as sources,
+           (select count(*)::int from public.decision_summaries s where s.decision_id = d.id and s.status = 'draft') as drafts,
+           exists (select 1 from public.decision_summaries s where s.decision_id = d.id and s.status = 'approved') as approved
+    from public.decisions d where d.status = 'published' order by d.created_at desc limit 100`;
+}

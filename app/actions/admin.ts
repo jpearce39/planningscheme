@@ -241,14 +241,14 @@ export async function updateTrustSettingsAction(_p: ActionState, fd: FormData): 
 }
 
 // ---------------------------------------------------------------- imports
-const MAX_BUNDLE_BYTES = 15 * 1024 * 1024;
+const MAX_BUNDLE_BYTES = 4 * 1024 * 1024 - 64 * 1024;
 
 export async function uploadBundleAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const user = await staff("admin");
   if (!user) return FORBIDDEN;
   const file = fd.get("bundle");
   if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose a bundle file (.json)." };
-  if (file.size > MAX_BUNDLE_BYTES) return { ok: false, error: "Bundle files must be 15 MB or smaller. Use the CLI for larger imports." };
+  if (file.size > MAX_BUNDLE_BYTES) return { ok: false, error: "Uploaded bundles must be under 4 MB. Use the CLI for larger imports." };
   const dryRun = str(fd, "dryRun") === "on";
   let raw: unknown;
   const text = await file.text();
@@ -306,6 +306,55 @@ export async function setImportSourceEnabledAction(_p: ActionState, fd: FormData
     });
     refresh();
     return { ok: true, message: enabled ? "Source enabled." : "Source disabled." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+const importSourceSchema = z.object({
+  slug: z.string().regex(/^[a-z0-9-]{2,80}$/, "Slug: 2–80 lowercase letters, numbers and hyphens"),
+  name: z.string().trim().min(3).max(200),
+  adapter: z.enum(["html-document", "ckan-registry"]),
+  baseUrl: z.string().trim().url().refine((u) => u.startsWith("https://"), "Use an https URL").optional(),
+  config: z.string().max(20000),
+  rightsStatus: z.enum(["unknown", "metadata_only", "excerpts_only", "full_text_permitted"]),
+  rightsNote: z.string().trim().max(2000).optional(),
+  minRequestIntervalMs: z.coerce.number().int().min(1000).max(600000),
+});
+
+/** Registers (or updates) an import source. New sources are always created disabled. */
+export async function saveImportSourceAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await staff("admin");
+  if (!user) return FORBIDDEN;
+  const parsed = importSourceSchema.safeParse({
+    slug: str(fd, "slug"), name: str(fd, "name"), adapter: str(fd, "adapter"), baseUrl: str(fd, "baseUrl") || undefined,
+    config: str(fd, "config") || "{}", rightsStatus: str(fd, "rightsStatus"), rightsNote: str(fd, "rightsNote") || undefined,
+    minRequestIntervalMs: str(fd, "minRequestIntervalMs") || "2000",
+  });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input." };
+  let config: Record<string, unknown>;
+  try {
+    const c = JSON.parse(parsed.data.config) as unknown;
+    if (!c || typeof c !== "object" || Array.isArray(c)) throw new Error();
+    config = c as Record<string, unknown>;
+  } catch {
+    return { ok: false, error: "Configuration must be a JSON object." };
+  }
+  if (parsed.data.rightsStatus !== "unknown" && !parsed.data.rightsNote) return { ok: false, error: "Record the basis for the rights status (licence or permission)." };
+  const d = parsed.data;
+  try {
+    await withServiceDb(async (tx) => {
+      const [row] = await tx<{ id: string }[]>`
+        insert into public.import_sources (slug, name, adapter, base_url, config, rights_status, rights_note, min_request_interval_ms, enabled)
+        values (${d.slug}, ${d.name}, ${d.adapter}, ${d.baseUrl ?? null}, ${tx.json(config as never)}, ${d.rightsStatus}, ${d.rightsNote ?? null}, ${d.minRequestIntervalMs}, false)
+        on conflict (slug) do update set name = excluded.name, adapter = excluded.adapter, base_url = excluded.base_url, config = excluded.config,
+          rights_status = excluded.rights_status, rights_note = excluded.rights_note, min_request_interval_ms = excluded.min_request_interval_ms,
+          enabled = case when excluded.rights_status = 'unknown' then false else public.import_sources.enabled end, updated_at = now()
+        returning id`;
+      await audit(tx, user.id, "import.source_saved", "import_source", row!.id, { slug: d.slug, adapter: d.adapter, rightsStatus: d.rightsStatus });
+    });
+    refresh();
+    return { ok: true, message: "Source saved. Enable it once you have reviewed a dry run." };
   } catch (err) {
     return fail(err);
   }

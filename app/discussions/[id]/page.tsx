@@ -6,6 +6,7 @@ import { withUserDb } from "@/lib/db";
 import { getDiscussion, listReplies } from "@/lib/domain/discussions";
 import { isBookmarked, isFollowing } from "@/lib/domain/engagement";
 import { ThreadView } from "@/components/community/thread-view";
+import { listAttachments } from "@/lib/domain/attachments";
 import { isUuid } from "@/lib/utils";
 
 type Props = { params: Promise<{ id: string }> };
@@ -28,6 +29,7 @@ export default async function DiscussionPage({ params }: Props) {
     return {
       d,
       replies: await listReplies(tx, d.id, userId),
+      attachments: await listAttachments(tx, { contributionId: d.id }),
       bookmarked: userId ? await isBookmarked(tx, userId, { type: "contribution", contributionId: d.id }) : false,
       following: userId ? await isFollowing(tx, userId, { type: "contribution", contributionId: d.id }) : false,
     };
@@ -49,7 +51,7 @@ export default async function DiscussionPage({ params }: Props) {
           : provisionHref ? <Link className="hover:underline" href={provisionHref}>← Back to Clause {d.provisionClause} in context</Link>
           : <Link className="hover:underline" href="/">← Home</Link>}
       </nav>
-      <ThreadView d={d} replies={data.replies} viewer={viewer} bookmarked={data.bookmarked} following={data.following} provisionHref={provisionHref} />
+      <ThreadView d={d} replies={data.replies} viewer={viewer} bookmarked={data.bookmarked} following={data.following} attachments={data.attachments} provisionHref={provisionHref} />
     </main>
   );
 }
