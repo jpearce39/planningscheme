@@ -31,7 +31,7 @@ export function sanitizeProvisionHtml(input: string): string {
   return sanitizeHtml(input, {
     allowedTags: ALLOWED_TAGS,
     allowedAttributes: {
-      a: ["href", "title"],
+      a: ["href", "title", "rel", "target"],
       td: ["colspan", "rowspan", "scope"],
       th: ["colspan", "rowspan", "scope"],
       abbr: ["title"],

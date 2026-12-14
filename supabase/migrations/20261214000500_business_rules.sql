@@ -520,7 +520,7 @@ declare
   s public.trust_settings;
   voter_created timestamptz;
   today_total integer;
-  amount integer;
+  grant_amount integer;
 begin
   update public.contributions set
     upvotes = (select count(*) from public.votes where contribution_id = cid and value = 1),
@@ -546,15 +546,15 @@ begin
     return null;
   end if;
   if new.value = 1 then
-    amount := case when c.kind in ('discussion', 'answer') then 5 else 2 end;
+    grant_amount := case when c.kind in ('discussion', 'answer') then 5 else 2 end;
     -- Safeguard: daily cap on reputation earned from votes.
-    select coalesce(sum(amount), 0) into today_total from public.reputation_events
-     where user_id = c.author_id and reason = 'upvote_received' and created_at > now() - interval '1 day';
+    select coalesce(sum(re.amount), 0) into today_total from public.reputation_events re
+     where re.user_id = c.author_id and re.reason = 'upvote_received' and re.created_at > now() - interval '1 day';
     if today_total >= s.reputation_daily_cap then
       return null;
     end if;
     insert into public.reputation_events (user_id, amount, reason, contribution_id, actor_id)
-    values (c.author_id, least(amount, s.reputation_daily_cap - today_total), 'upvote_received', c.id, new.voter_id)
+    values (c.author_id, least(grant_amount, s.reputation_daily_cap - today_total), 'upvote_received', c.id, new.voter_id)
     on conflict do nothing;
   else
     insert into public.reputation_events (user_id, amount, reason, contribution_id, actor_id)

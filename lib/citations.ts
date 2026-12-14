@@ -5,7 +5,7 @@
  */
 
 // e.g. "[2023] VCAT 1234", "[2019] VSC 12", "[2020] VSCA 45"
-export const NEUTRAL_CITATION_RE = /^\[(\d{4})\]\s+([A-Z][A-Za-z]{1,9})\s+(\d{1,5})$/;
+export const NEUTRAL_CITATION_RE = /^\[(\d{4})\]\s+([A-Za-z]{2,10})\s+(\d{1,5})$/;
 
 export function parseNeutralCitation(input: string): { year: number; court: string; number: number } | null {
   const m = NEUTRAL_CITATION_RE.exec(input.trim().replace(/\s+/g, " "));
