@@ -10,11 +10,14 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Do not write framework-generated agent instruction files into the repository.
+  agentRules: false,
   reactStrictMode: true,
   serverExternalPackages: ["postgres", "sanitize-html"],
   experimental: {
     serverActions: { bodySizeLimit: "1mb" },
     authInterrupts: true,
+    agentUpgrade: false,
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
