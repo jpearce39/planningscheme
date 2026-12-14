@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: planthread
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      # CI-only throwaway credentials for the service container above.
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/planthread
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/planthread_test
+      AUTH_PROVIDER: local
+      STORAGE_PROVIDER: local
+      EMAIL_PROVIDER: none
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Create test database
+        run: PGPASSWORD=postgres psql -h localhost -U postgres -c "create database planthread_test"
+      - run: npm run test:integration
+      - run: npm run build
+      - name: Prepare e2e database
+        run: |
+          echo "AUTH_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")" >> "$GITHUB_ENV"
+          npm run db:reset
+          npm run db:seed:fixtures -- --amend --with-community
+          E2E_ADMIN_PASSWORD="$(node -e "console.log(require('crypto').randomBytes(18).toString('base64url'))")"
+          echo "::add-mask::$E2E_ADMIN_PASSWORD"
+          echo "E2E_ADMIN_PASSWORD=$E2E_ADMIN_PASSWORD" >> "$GITHUB_ENV"
+          ADMIN_PASSWORD="$E2E_ADMIN_PASSWORD" npm run admin:bootstrap -- --email admin@example.invalid
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7

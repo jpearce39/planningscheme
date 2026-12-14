@@ -335,6 +335,10 @@ async function stageValidateAndPublish(tx: Tx, b: ImportBundle, jobId: string, d
     const p = r.bp;
     report.totals.provisions++;
     let availability = p.availability;
+    if (!b.synthetic && b.source.rightsStatus === "excerpts_only" && availability === "full_text") {
+      issue("warning", "rights_excerpts_only", `${r.ref}: the source permits excerpts only, so this text is labelled as an excerpt.`, r.ref);
+      availability = "excerpt";
+    }
     let html: string | null = null;
     let text: string | null = null;
     let hash: string;
