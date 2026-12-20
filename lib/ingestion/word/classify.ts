@@ -61,6 +61,8 @@ export interface StatewideSummary {
   variants: number;
   canonicalShare: number;
   inAllSchemes: boolean;
+  /** The shared text is the Victoria Planning Provisions copy, not the most common copy. */
+  fromReference: boolean;
 }
 
 export interface ConversionReport {
@@ -76,7 +78,11 @@ export interface ConversionReport {
     localClauses: number;
     duplicateClausesRemoved: number;
     localTextsSharedByCouncils: number;
+    statewideFromReference: number;
+    statewideOnlyInReference: number;
   };
+  /** The Victoria Planning Provisions document used as the statewide reference, if any. */
+  reference: string | null;
   statewide: StatewideSummary[];
   variations: Variation[];
   unresolvedSchedules: { scheme: string; title: string }[];
@@ -103,15 +109,15 @@ export function slugifySchemeName(name: string): string {
 const normName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 function clauseNumberOf(key: string): string | null {
-  if (key.startsWith("c:")) return key.slice(2);
+  if (key.startsWith("c:")) return key.slice(2).split("|")[0]!;
   if (key.startsWith("s:")) return key.split(":")[1] ?? null;
   return null;
 }
 
 export function defaultScope(key: string): Scope {
   if (!key.startsWith("c:")) return "local"; // schedules
-  const n = key.slice(2);
-  if (/L$/.test(n)) return "local";
+  const n = clauseNumberOf(key)!;
+  if (/L([-.]\d+)?$|-\d+L$/.test(n)) return "local";
   if (/^(02|21|22)(\.|$)/.test(n)) return "local";
   return "statewide";
 }
@@ -155,8 +161,12 @@ export function convertSchemes(extracted: ExtractedScheme[], o: ClassifyOptions)
   const councils = o.councils ?? new Map<string, CouncilInfo>();
 
   // 1. Scheme slugs (unique)
+  // The Victoria Planning Provisions document, when supplied, is the statewide
+  // text itself: it is not a scheme, and its copy of each clause is the shared
+  // text whenever it has one (the most common copy is used otherwise).
+  const referenceDoc = extracted.find((e) => e.reference) ?? null;
   const used = new Set<string>();
-  const schemes = extracted.map((e) => {
+  const schemes = extracted.filter((e) => !e.reference).map((e) => {
     let slug = slugifySchemeName(e.schemeName);
     for (let i = 2; used.has(slug); i++) slug = `${slugifySchemeName(e.schemeName)}-${i}`;
     used.add(slug);
@@ -167,6 +177,10 @@ export function convertSchemes(extracted: ExtractedScheme[], o: ClassifyOptions)
 
   // 2. Resolve schedules that name their zone/overlay instead of its clause number.
   const titleToClause = new Map<string, string>();
+  const referenceClauses = new Map((referenceDoc?.clauses ?? []).map((c) => [c.key, c]));
+  for (const c of referenceClauses.values()) {
+    if (c.heading.kind === "clause" && scopeOf(c.key) === "statewide") titleToClause.set(normName(c.heading.title), c.heading.clauseNumber);
+  }
   for (const s of schemes) for (const c of s.clauses.values()) {
     if (c.heading.kind === "clause" && scopeOf(c.key) === "statewide") titleToClause.set(normName(c.heading.title), c.heading.clauseNumber);
   }
@@ -197,17 +211,31 @@ export function convertSchemes(extracted: ExtractedScheme[], o: ClassifyOptions)
     g.variants.set(c.hash, v);
     groups.set(key, g);
   }
-  const canonical = new Map<string, { hash: string; clause: ExtractedClause; count: number }>();
+  for (const [key, c] of referenceClauses) {
+    if (scopeOf(key) !== "statewide" || c.heading.kind !== "clause" || groups.has(key)) continue;
+    groups.set(key, { key, variants: new Map(), present: 0 });
+  }
+  const canonical = new Map<string, { hash: string; clause: ExtractedClause; count: number; fromReference: boolean }>();
   for (const g of groups.values()) {
+    const ref = referenceClauses.get(g.key);
+    if (ref && ref.heading.kind === "clause") {
+      canonical.set(g.key, { hash: ref.hash, clause: ref, count: g.variants.get(ref.hash)?.schemes.length ?? 0, fromReference: true });
+      continue;
+    }
     const best = [...g.variants.entries()].sort(([ha, a], [hb, b]) =>
       b.schemes.length - a.schemes.length
       || (firstStampDate(b.clause) ?? "").localeCompare(firstStampDate(a.clause) ?? "")
       || ha.localeCompare(hb))[0]!;
-    canonical.set(g.key, { hash: best[0], clause: best[1].clause, count: best[1].schemes.length });
+    canonical.set(g.key, { hash: best[0], clause: best[1].clause, count: best[1].schemes.length, fromReference: false });
   }
 
   const statewideSlug = (clauseNumber: string) => provisionSlug(clauseNumber, "");
-  const statewideClauseNumbers = new Set([...groups.keys()].map((k) => k.slice(2)));
+  /** "c:55.04-6" -> "55.04-6"; a regional clause "c:17.01-1R|gippsland" -> "17.01-1r-gippsland". */
+  const keySlug = (key: string) => {
+    const region = key.split("|")[1];
+    return region ? `${statewideSlug(clauseNumberOf(key)!)}-${region}` : statewideSlug(clauseNumberOf(key)!);
+  };
+  const statewideClauseNumbers = new Set([...groups.keys()].map((k) => clauseNumberOf(k)!));
   const nearestStatewideParent = (clauseNumber: string): string | null => {
     const anc = clauseAncestors(clauseNumber).filter((a) => a !== clauseNumber).reverse();
     const hit = anc.find((a) => statewideClauseNumbers.has(a));
@@ -227,14 +255,14 @@ export function convertSchemes(extracted: ExtractedScheme[], o: ClassifyOptions)
   const sortedKeys = [...groups.keys()].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   const statewideProvisions: BundleProvision[] = sortedKeys.map((key) => {
     const { clause } = canonical.get(key)!;
-    const clauseNumber = key.slice(2);
+    const clauseNumber = clauseNumberOf(key)!;
     const stamp = firstStamp(clause);
     const hasText = clause.text.length > 0;
     return {
-      ref: `state:${statewideSlug(clauseNumber)}`,
+      ref: `state:${keySlug(key)}`,
       scope: "statewide",
       clauseNumber,
-      slug: statewideSlug(clauseNumber),
+      slug: keySlug(key),
       title: titleOf(clause),
       type: "statewide",
       parentRef: nearestStatewideParent(clauseNumber),
@@ -267,14 +295,15 @@ export function convertSchemes(extracted: ExtractedScheme[], o: ClassifyOptions)
     const canon = canonical.get(key)!;
     const canonDate = firstStampDate(canon.clause);
     statewideSummary.push({
-      key, clauseNumber: key.slice(2), title: titleOf(canon.clause), presentIn: g.present, variants: g.variants.size,
-      canonicalShare: Math.round((canon.count / g.present) * 1000) / 1000, inAllSchemes: g.present === schemes.length,
+      key, clauseNumber: clauseNumberOf(key)!, title: titleOf(canon.clause), presentIn: g.present, variants: g.variants.size,
+      canonicalShare: g.present ? Math.round((canon.count / g.present) * 1000) / 1000 : 1, inAllSchemes: g.present === schemes.length,
+      fromReference: canon.fromReference,
     });
     for (const [hash, v] of g.variants) {
       if (hash === canon.hash) continue;
       const d = firstStampDate(v.clause);
       variations.push({
-        key, clauseNumber: key.slice(2), title: titleOf(canon.clause), schemes: v.schemes.sort(),
+        key, clauseNumber: clauseNumberOf(key)!, title: titleOf(canon.clause), schemes: v.schemes.sort(),
         canonicalSchemes: canon.count, presentIn: g.present, schemeStampDate: d, canonicalStampDate: canonDate,
         hint: d && canonDate ? (d < canonDate ? "older" : d > canonDate ? "newer" : "same-or-unknown") : "same-or-unknown",
         diff: compactDiff(canon.clause.text, v.clause.text),
@@ -297,16 +326,16 @@ export function convertSchemes(extracted: ExtractedScheme[], o: ClassifyOptions)
       images += c.imagesOmitted;
       if (scopeOf(key) === "statewide" && c.heading.kind === "clause") {
         const canon = canonical.get(key)!;
-        const clauseNumber = key.slice(2);
+        const clauseNumber = clauseNumberOf(key)!;
         const differs = c.hash !== canon.hash;
         if (differs) variationCount++;
         const carryText = differs && o.variations === "include" && c.text.length > 0;
         const stamp = firstStamp(c);
         provisions.push({
-          ref: `state:${statewideSlug(clauseNumber)}`,
+          ref: `state:${keySlug(key)}`,
           scope: "statewide",
           clauseNumber,
-          slug: statewideSlug(clauseNumber),
+          slug: keySlug(key),
           title: titleOf(canon.clause),
           type: "statewide",
           parentRef: null,
@@ -406,7 +435,7 @@ export function convertSchemes(extracted: ExtractedScheme[], o: ClassifyOptions)
     return { slug, bundle };
   });
 
-  const duplicateClausesRemoved = extracted.reduce((n, e) => {
+  const duplicateClausesRemoved = extracted.filter((e) => !e.reference).reduce((n, e) => {
     const m = e.warnings.map((w) => /^(\d+) repeated clause heading/.exec(w)).find(Boolean);
     return n + (m ? Number(m[1]) : 0);
   }, 0);
@@ -418,13 +447,17 @@ export function convertSchemes(extracted: ExtractedScheme[], o: ClassifyOptions)
       schemes: schemes.length,
       clausesExtracted: schemes.reduce((n, s) => n + s.clauses.size, 0),
       statewideClauses: groups.size,
-      statewideIdenticalEverywhere: statewideSummary.filter((s) => s.variants === 1 && s.inAllSchemes).length,
-      statewideWithVariations: statewideSummary.filter((s) => s.variants > 1).length,
+      // Every scheme has the clause and every copy matches the shared text.
+      statewideIdenticalEverywhere: statewideSummary.filter((s) => s.inAllSchemes && s.canonicalShare === 1).length,
+      statewideWithVariations: statewideSummary.filter((s) => s.canonicalShare < 1).length,
       variations: variations.reduce((n, v) => n + v.schemes.length, 0),
       localClauses: schemeReports.reduce((n, s) => n + s.local, 0),
       duplicateClausesRemoved,
       localTextsSharedByCouncils: [...localHashes.values()].filter((s) => s.size > 1).length,
+      statewideFromReference: statewideSummary.filter((s) => s.fromReference).length,
+      statewideOnlyInReference: statewideSummary.filter((s) => s.presentIn === 0).length,
     },
+    reference: referenceDoc?.file ?? null,
     statewide: statewideSummary,
     variations: variations.sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true })),
     unresolvedSchedules,
@@ -464,10 +497,15 @@ export function reportMarkdown(r: ConversionReport, outDir = "converted"): strin
     `| Statewide clauses (one shared copy each) | ${t.statewideClauses} |`,
     `| …identical in every scheme | ${t.statewideIdenticalEverywhere} |`,
     `| …with at least one differing copy | ${t.statewideWithVariations} |`,
+    `| …shared text taken from the Victoria Planning Provisions | ${t.statewideFromReference} |`,
+    `| …found only in the Victoria Planning Provisions | ${t.statewideOnlyInReference} |`,
     `| Differing copies (scheme × clause) | ${t.variations} |`,
     `| Council clauses (schedules, local policy, municipal strategy) | ${t.localClauses} |`,
     `| Council clause texts shared by more than one council | ${t.localTextsSharedByCouncils} |`,
     "");
+  lines.push(r.reference
+    ? `Shared statewide text comes from the Victoria Planning Provisions document (${r.reference.split(/[\\/]/).pop()}) where it has the clause, otherwise from the copy most schemes share. "Differing" means different from that text.`
+    : "No Victoria Planning Provisions document was supplied, so the shared statewide text is the copy most schemes share.", "");
   lines.push(`Differing copies are ${r.variationMode === "include" ? "**imported as that council's local variation**" : "**only reported** (the scheme shows the shared statewide text)"}.`, "");
   lines.push("Hints: `older` — the scheme's stamp date is earlier than the common copy's, so it is probably an out-of-date copy, not a local rule. `newer` — the common copy may itself be out of date. `same-or-unknown` — check the diff.", "");
 
@@ -475,7 +513,7 @@ export function reportMarkdown(r: ConversionReport, outDir = "converted"): strin
   lines.push(`Differing copies by hint: older ${byHint("older")}, newer ${byHint("newer")}, same-or-unknown ${byHint("same-or-unknown")}. The full list is in variations.csv.`, "");
 
   lines.push("## Statewide clauses with differing copies", "", "| Clause | Title | Schemes with clause | Share using common text | Versions |", "|---|---|---|---|---|");
-  for (const s of r.statewide.filter((x) => x.variants > 1)) {
+  for (const s of r.statewide.filter((x) => x.canonicalShare < 1)) {
     lines.push(`| ${s.clauseNumber} | ${s.title.replace(/\|/g, "/")} | ${s.presentIn} | ${Math.round(s.canonicalShare * 100)}% | ${s.variants} |`);
   }
   lines.push("", "## Variations (first 200)", "");

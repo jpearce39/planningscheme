@@ -8,7 +8,7 @@ No official planning scheme content has been imported in this repository.
 
 - The development environment could not reach official Victorian government hosts, so no official source adapter has been run against real pages.
 - The only content in the database comes from `fixtures/synthetic.ts`. It is invented test material, marked `is_synthetic`, and shown with a "Synthetic test data" badge on every page that displays it.
-- The Word document converter (`npm run convert-schemes`, below) has been tested on synthetic Word files only, not yet on the real scheme documents.
+- The Word document converter (`npm run convert-schemes`, below) has been run on a set of 83 Word documents downloaded from the planning schemes site (82 schemes plus the Victoria Planning Provisions, December 2026). The output has **not** been imported into any database here, and the rights basis for republishing the text is not yet recorded.
 - The `html-document` and `ckan-registry` adapters are written and unit-tested against parsing rules only. The structure of the official pages and datasets has **not** been confirmed. Treat both adapters as untested against real sources until an administrator has run them in dry-run mode and reviewed the report.
 
 ## Pipeline
@@ -141,6 +141,8 @@ npm run convert-schemes -- --input /path/to/word-docs --out converted \
    - Headings inside tables are found, as are a clause number and its title in separate paragraphs.
    - Contents-page entries (dot leaders) are ignored. A repeated heading keeps the copy with the most text.
    - Amendment stamps next to headings (`21/11/2025 VC250`) become each clause's amendment code and date.
+   - The scheme exports keep each clause number and stamp in a floating text box beside the heading. Text boxes are inlined into their paragraph before conversion (`textboxes.ts`), otherwise the numbers would be lost.
+   - Local policies numbered `15.01-1L-02` are recognised. Numbers with a dash but no dot (`10-12 Golf Road`) are addresses, not clauses, and a top-level number (`24 …`) is only a heading when it carries an amendment stamp.
 3. **Fingerprint** (`normalize.ts`).
    - Curly/straight quotes, dash types, non-breaking spaces, paragraph breaks and the stamps themselves are removed.
    - The rest is hashed, so two copies get the same fingerprint exactly when their wording is the same.
@@ -148,7 +150,7 @@ npm run convert-schemes -- --input /path/to/word-docs --out converted \
    - **Scope comes from the scheme structure.** Schedules, `L` clauses (e.g. `15.01-1L`) and the municipal strategy (`02.xx`, or `21.xx`/`22.xx` in older schemes) are council content.
    - **Every other numbered clause is statewide** (Victoria Planning Provisions), even if only some schemes include it, such as the Capital City Zone.
    - Use `--overrides overrides.json` (`{"c:37.04": "local"}`) to force a clause either way.
-   - **Text comes from the fingerprints.** For each statewide clause, the version used by the most schemes is stored once as the shared text. Ties go to the newest stamp date.
+   - **Shared text.** If the input folder has the Victoria Planning Provisions document (a file named `Victoria Planning Provisions…`, or `--vpp <file>`), its copy of each clause is the shared statewide text and it is not imported as a scheme. Clauses it lacks, and every clause when there is no such document, use the version most schemes share; ties go to the newest stamp date.
    - **Differing copies.** A scheme whose copy differs is listed in `report.md` and `variations.csv` with a word diff and a hint:
      - `older`: its stamp date is earlier than the common version's, so it is probably an out-of-date copy, not a local rule.
      - `newer`: the common version may itself be out of date.
@@ -179,7 +181,8 @@ for f in converted/schemes/*.bundle.json; do npm run ingest -- --file "$f"; done
 
 ### Limits
 
-- Tested only on synthetic Word documents (`tests/support/scheme-docx.ts`), **not yet on the real scheme documents**. Use `--inspect` on a few real files and adjust the heading rules in `headings.ts` if clauses are missed or split wrongly.
+- Calibrated on the December 2026 Word exports of all 82 schemes and the Victoria Planning Provisions. That run found 105,714 clauses: 1,562 statewide clauses (all with VPP text, none differing from it in any scheme) and 11,304 council clauses. Other exports, or later changes to their layout, may need the heading rules in `headings.ts` adjusted; use `--inspect` on a few files first.
+- A clause whose number is not in its heading text or its text box (for example, a number that is only automatic Word list numbering) is not recognised.
 - Images, maps and diagrams are not imported; the report counts what was omitted per scheme.
 - Each worker may use up to `CONVERT_WORKER_MEMORY_MB` (default 4096) of memory. Lower `--concurrency` if the machine runs short of memory.
 

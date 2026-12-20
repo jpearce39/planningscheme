@@ -14,7 +14,8 @@ import { createHash } from "node:crypto";
 // dd/mm/yyyy (also d/m/yy) as printed in clause stamps
 export const STAMP_DATE_RE = /\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/g;
 // VC250, GC199, C123, C123nill, C45(Part 2), PC1 (scheme suffixes are lower-case letters)
-export const AMENDMENT_CODE_RE = /\b(?:VC|GC|PC|C)\d{1,4}[a-z]{0,16}(?:\s*\((?:Part|Pt)\.?\s*\d+\))?(?![\w-])/g;
+// "VC250", "C29yari", "C188Pt1", "C376pt1ggee", "C339ggeePt2ggee", "C123 (Part 2)"
+export const AMENDMENT_CODE_RE = /\b(?:VC|GC|PC|C)\d{1,4}[a-z]{0,16}(?:[Pp]t\.?\d{1,3}[a-z]{0,16})?(?:\s*\((?:Part|Pt)\.?\s*\d+\))?(?![\w-])/g;
 
 export interface Stamp {
   date: string | null; // ISO yyyy-mm-dd

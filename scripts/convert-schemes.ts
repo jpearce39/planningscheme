@@ -18,6 +18,11 @@
  *   --councils <file.csv>    scheme_slug,council_name[,council_slug][,website_url]
  *   --overrides <file.json>  {"c:37.04": "statewide", "s:52.03:": "local"} force a clause's scope
  *   --refresh                re-convert documents even if a cached extraction exists
+ *   --names-from-content     read scheme names from the document text instead of the file names
+ *   --vpp <file.docx>        the Victoria Planning Provisions document among the inputs (default: a
+ *                            file named "Victoria Planning Provisions…"); its copy of each statewide
+ *                            clause is the shared text, and it is not treated as a scheme
+ *   --no-vpp                 do not use a Victoria Planning Provisions document as the reference
  *
  * Each worker may use up to CONVERT_WORKER_MEMORY_MB (default 4096) of memory. Large schemes
  * can need 1–3 GB each; lower --concurrency if the machine runs short of memory.
@@ -51,10 +56,18 @@ const flag = (name: string) => process.argv.includes(`--${name}`);
 
 const RIGHTS = ["unknown", "metadata_only", "excerpts_only", "full_text_permitted"] as const;
 
+/** "Greater Geelong.docx" -> "Greater Geelong Planning Scheme" */
+function fileSchemeName(file: string): string {
+  const stem = path.basename(file).replace(/\.docx$/i, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
+  const name = /planning scheme$/i.test(stem) ? stem.replace(/planning scheme$/i, "").trim() : stem;
+  // Capitalise each word ("Alpine resorts" -> "Alpine Resorts") but keep "and".
+  const titled = name.split(" ").map((w) => (w === "and" ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(" ");
+  return `${titled} Planning Scheme`;
+}
+
 export async function extractOne(file: string): Promise<ExtractedScheme> {
   const converted = await convertDocx(file);
-  const fallback = path.basename(file).replace(/\.docx$/i, "").replace(/[_-]+/g, " ").trim();
-  const split = splitSchemeHtml(converted.html, file, /planning scheme/i.test(fallback) ? fallback : `${fallback} Planning Scheme`);
+  const split = splitSchemeHtml(converted.html, file, fileSchemeName(file));
   return { ...split, styles: converted.styles, warnings: [...split.warnings, ...converted.messages.filter((m) => !/Unrecognised paragraph style/.test(m)).slice(0, 10)] };
 }
 
@@ -75,14 +88,17 @@ async function listDocx(input: string): Promise<string[]> {
 
 async function cacheKey(file: string) {
   const s = await stat(file);
-  return createHash("sha1").update(`${file}|${s.size}|${s.mtimeMs}|v1`).digest("hex").slice(0, 16);
+  return createHash("sha1").update(`${file}|${s.size}|${s.mtimeMs}|v5`).digest("hex").slice(0, 16);
 }
 
 /** Runs one extraction in a child process so documents convert in parallel and memory is released. */
 function extractInChild(file: string, cacheFile: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const memory = Number(process.env.CONVERT_WORKER_MEMORY_MB ?? 4096);
-    const child = spawn(process.execPath, [`--max-old-space-size=${memory}`, "--import", "tsx", process.argv[1]!, "--extract-one", file, "--cache-file", cacheFile], {
+    const script = process.argv[1]!;
+    // Under tsx (the .ts source) workers need the tsx loader; a bundled .cjs runs directly.
+    const loader = /\.tsx?$/.test(script) ? ["--import", "tsx"] : [];
+    const child = spawn(process.execPath, [`--max-old-space-size=${memory}`, ...loader, script, "--extract-one", file, "--cache-file", cacheFile], {
       stdio: ["ignore", "inherit", "inherit"],
       env: process.env,
     });
@@ -151,8 +167,15 @@ async function inspect(file: string) {
   const converted = await convertDocx(file);
   const fallback = path.basename(file).replace(/\.docx$/i, "");
   const split = splitSchemeHtml(converted.html, file, fallback);
-  console.log(`Scheme name detected: ${split.schemeName}`);
+  const dump = arg("dump-html");
+  if (dump) {
+    await writeFile(dump, converted.html);
+    console.log(`Converted HTML written to ${dump}`);
+  }
+  console.log(`Scheme name from file name: ${fileSchemeName(file)}`);
+  console.log(`Scheme name found in text:  ${split.schemeName}`);
   console.log(`Clauses recognised: ${split.clauses.length}`);
+  console.log(`Text boxes inlined: ${converted.textBoxes}`);
   console.log("\nParagraph styles (most used first):");
   for (const [name, n] of Object.entries(converted.styles).sort((a, b) => b[1] - a[1]).slice(0, 40)) console.log(`  ${String(n).padStart(7)}  ${name}`);
   console.log("\nFirst 60 clauses:");
@@ -200,6 +223,21 @@ async function main() {
   if (!files.length) throw new Error(`No .docx files found in ${input}`);
   console.log(`Converting ${files.length} document(s) with ${concurrency} worker(s) → ${outDir}`);
   const extracted = await extractAll(files, outDir, concurrency, flag("refresh"));
+  // Scheme names come from the file names ("Greater Geelong.docx") unless asked to read them from the text.
+  if (!flag("names-from-content")) for (const e of extracted) e.schemeName = fileSchemeName(e.file);
+  // The Victoria Planning Provisions document is the reference for statewide text, not a scheme.
+  // --vpp names it; otherwise a file called "Victoria Planning Provisions…" is used; --no-vpp turns this off.
+  const vppArg = arg("vpp");
+  const isVpp = (file: string) => (vppArg ? path.resolve(file) === path.resolve(vppArg) : /^victoria planning provisions/i.test(path.basename(file)));
+  if (!flag("no-vpp")) {
+    const refs = extracted.filter((e) => isVpp(e.file));
+    if (vppArg && !refs.length) throw new Error(`--vpp ${vppArg} is not one of the input documents`);
+    if (refs.length > 1) throw new Error(`More than one Victoria Planning Provisions document found: ${refs.map((e) => path.basename(e.file)).join(", ")}. Name one with --vpp.`);
+    if (refs[0]) {
+      refs[0].reference = true;
+      console.log(`Using ${path.basename(refs[0].file)} as the reference for statewide text.`);
+    }
+  }
 
   const result = convertSchemes(extracted, {
     sourceName: arg("source-name") ?? "Victorian planning schemes (Word documents)",

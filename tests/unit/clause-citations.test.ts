@@ -4,16 +4,21 @@ import { formatNeutralCitation, normalizeCitation, normalizeSourceUrl, parseNeut
 
 describe("clause numbers", () => {
   it("recognises exact clause numbers", () => {
-    for (const c of ["55", "55.04", "55.04-6", "32.08", "15.01-1S", "15.01-1L", "11.01-1R"]) expect(isClauseNumber(c)).toBe(true);
+    for (const c of ["55", "55.04", "55.04-6", "32.08", "15.01-1S", "15.01-1L", "11.01-1R", "15.01-1L-02"]) expect(isClauseNumber(c)).toBe(true);
     for (const c of ["overlooking", "55.04.6", "abc", ""]) expect(isClauseNumber(c)).toBe(false);
   });
   it("sorts numerically, not lexically", () => {
     const sorted = ["55.04-10", "55.04-6", "55.01", "55", "9"].sort((a, b) => clauseSortKey(a).localeCompare(clauseSortKey(b)));
     expect(sorted).toEqual(["9", "55", "55.01", "55.04-6", "55.04-10"]);
+    const local = ["15.01-10S", "15.01-1L-10", "15.01-1L-02", "15.01-1S", "15.01-1L"].sort((a, b) => clauseSortKey(a).localeCompare(clauseSortKey(b)));
+    expect(local).toEqual(["15.01-1L", "15.01-1L-02", "15.01-1L-10", "15.01-1S", "15.01-10S"]);
   });
   it("derives ancestors and slugs", () => {
     expect(clauseAncestors("55.04-6")).toEqual(["55", "55.04", "55.04-6"]);
     expect(clauseAncestors("15.01-1s")).toEqual(["15", "15.01", "15.01-1S"]);
+    expect(clauseAncestors("15.01-1l-02")).toEqual(["15", "15.01", "15.01-1L", "15.01-1L-02"]);
+    expect(clauseAncestors("13.07-1L.01")).toEqual(["13", "13.07", "13.07-1L", "13.07-1L.01"]);
+    expect(clauseAncestors("15.01-5-01L")).toEqual(["15", "15.01", "15.01-5", "15.01-5-01L"]);
     expect(provisionSlug("55.04-6", "x")).toBe("55.04-6");
   });
 });

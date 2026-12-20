@@ -5,7 +5,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { parseHeading, parseBareClauseNumber, displayTitle } from "@/lib/ingestion/word/headings";
 import { fingerprint, isStampOnly, normalizeForFingerprint, readStamps } from "@/lib/ingestion/word/normalize";
 import { convertDocx } from "@/lib/ingestion/word/convert";
-import { splitSchemeHtml, type ExtractedScheme } from "@/lib/ingestion/word/split";
+import { inlineTextBoxes } from "@/lib/ingestion/word/textboxes";
+import { clauseKey, splitSchemeHtml, type ExtractedScheme } from "@/lib/ingestion/word/split";
 import { convertSchemes, defaultScope, variationsCsv, type ConversionResult } from "@/lib/ingestion/word/classify";
 import { bundleSchema } from "@/lib/ingestion/types";
 import { extraCapitalCity, syntheticSchemeDocx } from "../support/scheme-docx";
@@ -36,6 +37,63 @@ describe("heading recognition", () => {
   });
 });
 
+describe("text boxes", () => {
+  // Structure taken from the scheme exports: the clause number and stamp sit in
+  // a floating text box anchored inside the heading paragraph.
+  const box = (lines: string[]) =>
+    `<w:r><w:drawing><wp:anchor><mc:AlternateContent><mc:Choice Requires="wp14"><wp:positionH/></mc:Choice></mc:AlternateContent>` +
+    `<a:graphic><a:graphicData><wps:wsp><wps:txbx><w:txbxContent>` +
+    lines.map((l) => `<w:p><w:pPr><w:pStyle w:val="sectionheading1"/></w:pPr><w:r><w:t>${l}</w:t></w:r></w:p>`).join("") +
+    `</w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
+
+  it("moves the text box text into the heading paragraph", () => {
+    const xml = `<w:body><w:p><w:pPr><w:pStyle w:val="sectionheading1"/></w:pPr>${box(["15.01-1S", "02/09/2025", "VC283"])}<w:r><w:t xml:space="preserve">Urban design</w:t></w:r></w:p><w:p><w:r><w:t>Body &amp; text</w:t></w:r></w:p></w:body>`;
+    const { xml: out, count } = inlineTextBoxes(xml);
+    expect(count).toBe(1);
+    expect(out).not.toContain("txbxContent");
+    expect(out).toContain(`<w:r><w:t xml:space="preserve">15.01-1S 02/09/2025 VC283 </w:t></w:r><w:r><w:t xml:space="preserve">Urban design</w:t></w:r>`);
+    expect(out).toContain("Body &amp; text");
+  });
+
+  it("leaves pictures without text boxes alone and handles nesting", () => {
+    const picture = `<w:r><w:drawing><wp:inline><a:blip r:embed="rId5"/></wp:inline></w:drawing></w:r>`;
+    const nested = `<w:r><w:drawing><w:txbxContent><w:p><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:drawing><a:blip/></w:drawing><w:t>B</w:t></w:r></w:p></w:txbxContent></w:drawing></w:r>`;
+    const vml = `<w:r><w:pict><v:shape><v:textbox><w:txbxContent><w:p><w:r><w:t>43.01</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r>`;
+    const { xml: out, count } = inlineTextBoxes(`<w:p>${picture}${nested}${vml}<w:r><w:t>After</w:t></w:r></w:p>`);
+    expect(count).toBe(2);
+    expect(out).toContain(picture);
+    expect(out).toContain(`<w:t xml:space="preserve">A B </w:t>`);
+    expect(out).toContain(`<w:t xml:space="preserve">43.01 </w:t>`);
+    expect(out).toContain("<w:t>After</w:t>");
+  });
+
+  it("then reads as a numbered, stamped clause heading", () => {
+    expect(parseHeading("15.01-1S Urban design")).toMatchObject({ kind: "clause", clauseNumber: "15.01-1S", title: "Urban design" });
+    expect(parseHeading("Clause 56 requirement")).toBeNull();
+    expect(parseHeading("15.01-1l-02 Sunlight to public spaces")).toMatchObject({ clauseNumber: "15.01-1L-02" });
+    expect(defaultScope("c:15.01-1L-02")).toBe("local");
+    expect(parseHeading("13.07-1L.01 Amenity impacts from industrial uses")).toMatchObject({ clauseNumber: "13.07-1L.01" });
+    expect(parseHeading("15.01-5-01L Landscaping - Manningham")).toMatchObject({ clauseNumber: "15.01-5-01L" });
+    expect(defaultScope("c:13.07-1L.01")).toBe("local");
+    expect(defaultScope("c:15.01-5-01L")).toBe("local");
+    expect(parseHeading("15.02 [NO CONTENT]")).toMatchObject({ clauseNumber: "15.02" });
+  });
+});
+
+describe("stamped headings", () => {
+  it("treats an unstamped clause-like line as text when the document's headings are stamped", () => {
+    const real = Array.from({ length: 24 }, (_, i) => `<h4>36.${String(i + 10).padStart(2, "0")} 02/09/2025 VC283 Zone number ${i}</h4><p>Body ${i}.</p>`).join("");
+    const html = `<h4>32.08 02/09/2025 VC283 GENERAL RESIDENTIAL ZONE</h4><p>Shown on the planning scheme map as GRZ.</p>${real}` +
+      `<h4>37.07 02/09/2025 VC283 URBAN GROWTH ZONE</h4><p>Applied zones:</p><h4>32.08 General Residential Zone</h4><p>A long table of applied zone provisions that is longer than the real clause text.</p>`;
+    const s = splitSchemeHtml(html, "x.docx", "X");
+    const grz = s.clauses.find((c) => c.key === "c:32.08")!;
+    expect(grz.text).toContain("Shown on the planning scheme map");
+    expect(grz.text).not.toContain("applied zone provisions");
+    expect(s.clauses.find((c) => c.key === "c:37.07")!.text).toContain("applied zone provisions");
+    expect(s.warnings.join(" ")).toMatch(/1 unstamped line/);
+  });
+});
+
 describe("normalisation", () => {
   it("ignores typography, spacing and stamps but not wording", () => {
     const a = normalizeForFingerprint("To create “places” that are safe,\u00a0functional – 21/11/2025 VC250");
@@ -47,6 +105,8 @@ describe("normalisation", () => {
   it("reads stamps", () => {
     expect(isStampOnly("21/11/2025 VC250")).toBe(true);
     expect(isStampOnly("C123nill")).toBe(true);
+    for (const code of ["C188Pt1", "C376pt1ggee", "C339ggeePt2ggee", "C57mansPt1", "C123 (Part 2)"]) expect(isStampOnly(`15/07/2013 ${code}`)).toBe(true);
+    expect(normalizeForFingerprint("C188Pt1 SCHEDULE 1 TO CLAUSE 37.08")).toBe("SCHEDULE 1 TO CLAUSE 37.08");
     expect(isStampOnly("Purpose")).toBe(false);
     expect(readStamps("21/11/2025 VC250")).toEqual([{ date: "2025-11-21", amendment: "VC250" }]);
   });
@@ -82,6 +142,47 @@ describe("Word documents end to end", () => {
     }
     result = convertSchemes(extracted, { sourceName: "Synthetic test documents", rightsStatus: "full_text_permitted", rightsNote: "Synthetic test data", variations: "include" });
   }, 30_000);
+
+  it("keeps each region's version of a regional clause separate", () => {
+    const h = (title: string) => ({ kind: "clause" as const, clauseNumber: "17.01-1R", title });
+    expect(clauseKey(h("Diversified economy - Gippsland"))).toBe("c:17.01-1R|gippsland");
+    expect(clauseKey(h("Diversified economy – Metropolitan Melbourne"))).toBe("c:17.01-1R|metropolitan-melbourne");
+    expect(clauseKey(h("Melbourne Airport"))).toBe("c:17.01-1R|melbourne-airport");
+    expect(clauseKey({ kind: "clause", clauseNumber: "15.01-1S", title: "Urban design - x" })).toBe("c:15.01-1S");
+
+    const base = extracted[0]!.clauses.find((c) => c.key === "c:55")!;
+    const regional = (title: string, hash: string) => ({ ...base, key: clauseKey(h(title)), hash, heading: h(title) });
+    const mk = (file: string, title: string, hash: string): ExtractedScheme => ({ file, schemeName: file, warnings: [], styles: {}, clauses: [regional(title, hash)] });
+    const r = convertSchemes(
+      [mk("East", "Diversified economy - Gippsland", "g1"), mk("West", "Diversified economy - Gippsland", "g1"), mk("Metro", "Diversified economy - Metropolitan Melbourne", "m1")],
+      { sourceName: "Synthetic test documents", rightsStatus: "full_text_permitted", rightsNote: "Synthetic test data", variations: "include" },
+    );
+    expect(r.statewide.provisions.map((p) => [p.clauseNumber, p.slug])).toEqual([["17.01-1R", "17.01-1r-gippsland"], ["17.01-1R", "17.01-1r-metropolitan-melbourne"]]);
+    expect(r.report.variations).toEqual([]);
+    expect(r.schemes.find((s) => s.slug === "metro")!.bundle.provisions.map((p) => p.ref)).toEqual(["state:17.01-1r-metropolitan-melbourne"]);
+  });
+
+  it("uses a Victoria Planning Provisions document as the shared text, not as a scheme", () => {
+    const charlie = extracted[2]!;
+    const vpp: ExtractedScheme = {
+      file: "Victoria Planning Provisions.docx", schemeName: "Victoria Planning Provisions", warnings: [], styles: {}, reference: true,
+      // The reference copy of 55.04-6 is Charlie's wording; it also has a clause no scheme uses.
+      clauses: [
+        ...charlie.clauses.filter((c) => defaultScope(c.key) === "statewide"),
+        { ...charlie.clauses.find((c) => c.key === "c:55")!, key: "c:57", heading: { kind: "clause", clauseNumber: "57", title: "METROPOLITAN GREEN WEDGE LAND" } },
+      ],
+    };
+    const r = convertSchemes([...extracted, vpp], { sourceName: "Synthetic test documents", rightsStatus: "full_text_permitted", rightsNote: "Synthetic test data", variations: "include" });
+    expect(r.schemes.map((s) => s.slug)).toEqual(["alpha", "bravo", "charlie"]);
+    expect(r.report.reference).toBe("Victoria Planning Provisions.docx");
+    const shared = r.statewide.provisions.find((p) => p.clauseNumber === "55.04-6")!;
+    expect(shared.html).toContain("direct views");
+    const v = r.report.variations.filter((x) => x.clauseNumber === "55.04-6");
+    expect(v.flatMap((x) => x.schemes).sort()).toEqual(["alpha", "bravo"]);
+    expect(r.statewide.provisions.some((p) => p.clauseNumber === "57")).toBe(true);
+    expect(r.report.totals.statewideOnlyInReference).toBe(1);
+    expect(r.report.statewide.find((x) => x.clauseNumber === "55.04-6")).toMatchObject({ fromReference: true, presentIn: 3 });
+  });
 
   it("finds the scheme names and clauses, ignoring the contents page and running header", () => {
     expect(extracted.map((e) => e.schemeName)).toEqual(["Alpha Planning Scheme", "Bravo Planning Scheme", "Charlie Planning Scheme"]);

@@ -25,7 +25,12 @@ export interface ScheduleHeading {
 
 export type Heading = ClauseHeading | ScheduleHeading;
 
-const CLAUSE = String.raw`\d{2}(?:\.\d{2})?(?:-\d{1,3}[SRLsrl]?)?`;
+// "15", "15.01", "15.01-1S", "15.01-1L", and "15.01-1L-02" where a scheme has
+// several local policies under one clause. A dash part always follows a dotted
+// number, so "10-12 Golf Road" (a street address) is not a clause.
+// Some schemes write local policies as "13.07-1L.01" or "15.01-5-01L".
+const CLAUSE = String.raw`\d{2}(?:\.\d{2}(?:-\d{1,3}(?:[SRLsrl](?:[-.]\d{1,3})?|-\d{1,3}[Ll])?)?)?`;
+export const NO_CONTENT_RE = /^\[\s*no content\s*\]$/i;
 const CLAUSE_HEADING_RE = new RegExp(String.raw`^(?:clause\s+)?(${CLAUSE})\s*[-–—:]?\s+(\S.{1,239})$`, "i");
 const BARE_CLAUSE_RE = new RegExp(String.raw`^(?:clause\s+)?(${CLAUSE})$`, "i");
 // SCHEDULE 1 TO CLAUSE 32.08 GENERAL RESIDENTIAL ZONE
@@ -46,7 +51,7 @@ export function cleanHeadingText(text: string): string {
 }
 
 export function canonicalClause(n: string): string {
-  return n.replace(/[srl]$/, (m) => m.toUpperCase());
+  return n.replace(/[srl](?=[-.]\d+$|$)/, (m) => m.toUpperCase());
 }
 
 /** Table-of-contents lines end with a page number or dot leaders. */
@@ -71,7 +76,10 @@ export function parseHeading(raw: string): Heading | null {
     const title = c[2]!.trim();
     // Body sentences end with a full stop; headings do not. Headings start with a letter.
     if (/[.;,]$/.test(title) && !/\.{3,}$/.test(title)) return null;
-    if (!/^[A-Za-z(‘'"“]/.test(title)) return null;
+    // Real clause titles start with a capital ("Urban design"); table cells such as
+    // "Clause 56 requirement" do not.
+    // "[NO CONTENT]" marks a clause that is empty in this scheme; it still ends the clause before it.
+    if (!/^[A-Z(‘'"“]/.test(title) && !NO_CONTENT_RE.test(title)) return null;
     if (looksLikeTocLine(title)) return null;
     return { kind: "clause", clauseNumber: canonicalClause(c[1]!), title };
   }

@@ -8,7 +8,7 @@
  * planning policy framework forms 15.01-1S (state), 15.01-1R (regional)
  * and 15.01-1L (local).
  */
-export const CLAUSE_NUMBER_RE = /^\d{1,2}(?:\.\d{1,2})?(?:-\d{1,3}[SRL]?)?$/i;
+export const CLAUSE_NUMBER_RE = /^\d{1,2}(?:\.\d{1,2})?(?:-\d{1,3}(?:[SRL](?:[-.]\d{1,3})?|-\d{1,3}L)?)?$/i;
 
 export function isClauseNumber(q: string): boolean {
   return CLAUSE_NUMBER_RE.test(q.trim());
@@ -16,7 +16,7 @@ export function isClauseNumber(q: string): boolean {
 
 /** Canonical display form: "15.01-1s" -> "15.01-1S". */
 export function normalizeClauseNumber(q: string): string {
-  return q.trim().replace(/[srl]$/, (m) => m.toUpperCase());
+  return q.trim().replace(/[srl](?=[-.]\d+$|$)/, (m) => m.toUpperCase());
 }
 
 /**
@@ -25,7 +25,7 @@ export function normalizeClauseNumber(q: string): string {
  */
 export function clauseSortKey(clauseNumber: string | null | undefined, scheduleNumber?: string | null): string {
   if (!clauseNumber) return `zz~${scheduleNumber ?? ""}`;
-  const parts = clauseNumber.split(/[.\-]/).map((p) => (/^\d+$/.test(p) ? p.padStart(4, "0") : p.toLowerCase()));
+  const parts = clauseNumber.split(/[.\-]/).map((p) => p.toLowerCase().replace(/^\d+/, (d) => d.padStart(4, "0")));
   let key = parts.join(".");
   if (scheduleNumber) key += `~s${scheduleNumber.padStart(3, "0")}`;
   return key;
@@ -40,14 +40,15 @@ export function provisionSlug(clauseNumber: string | null, title: string, schedu
   return slug.replace(/-+/g, "-").replace(/^-|-$/g, "") || "provision";
 }
 
-/** "55.04-6" -> ["55", "55.04", "55.04-6"] */
+/** "55.04-6" -> ["55", "55.04", "55.04-6"]; "15.01-1L-02" -> ["15", "15.01", "15.01-1L", "15.01-1L-02"] */
 export function clauseAncestors(clauseNumber: string): string[] {
   const out: string[] = [];
-  const m = /^(\d{1,2})(?:\.(\d{1,2}))?(?:-(\d{1,3}[SRL]?))?$/i.exec(clauseNumber);
+  const m = /^(\d{1,2})(?:\.(\d{1,2}))?(?:-(\d{1,3}[SRL]?)(?:([-.])(\d{1,3}L?))?)?$/i.exec(clauseNumber);
   if (!m) return [clauseNumber];
   out.push(m[1]!);
   if (m[2]) out.push(`${m[1]}.${m[2]}`);
   if (m[3]) out.push(`${m[1]}.${m[2]}-${m[3].toUpperCase()}`);
+  if (m[5]) out.push(`${m[1]}.${m[2]}-${m[3]!.toUpperCase()}${m[4]}${m[5].toUpperCase()}`);
   return out;
 }
 
