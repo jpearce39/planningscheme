@@ -215,18 +215,19 @@ export function convertSchemes(extracted: ExtractedScheme[], o: ClassifyOptions)
     if (scopeOf(key) !== "statewide" || c.heading.kind !== "clause" || groups.has(key)) continue;
     groups.set(key, { key, variants: new Map(), present: 0 });
   }
-  const canonical = new Map<string, { hash: string; clause: ExtractedClause; count: number; fromReference: boolean }>();
+  const sourceOfSlug = new Map(schemes.map((s) => [s.slug, s.e.sourceUrl ?? null]));
+  const canonical = new Map<string, { hash: string; clause: ExtractedClause; count: number; fromReference: boolean; sourceUrl: string | null }>();
   for (const g of groups.values()) {
     const ref = referenceClauses.get(g.key);
     if (ref && ref.heading.kind === "clause") {
-      canonical.set(g.key, { hash: ref.hash, clause: ref, count: g.variants.get(ref.hash)?.schemes.length ?? 0, fromReference: true });
+      canonical.set(g.key, { hash: ref.hash, clause: ref, count: g.variants.get(ref.hash)?.schemes.length ?? 0, fromReference: true, sourceUrl: referenceDoc?.sourceUrl ?? null });
       continue;
     }
     const best = [...g.variants.entries()].sort(([ha, a], [hb, b]) =>
       b.schemes.length - a.schemes.length
       || (firstStampDate(b.clause) ?? "").localeCompare(firstStampDate(a.clause) ?? "")
       || ha.localeCompare(hb))[0]!;
-    canonical.set(g.key, { hash: best[0], clause: best[1].clause, count: best[1].schemes.length, fromReference: false });
+    canonical.set(g.key, { hash: best[0], clause: best[1].clause, count: best[1].schemes.length, fromReference: false, sourceUrl: sourceOfSlug.get(best[1].schemes[0]!) ?? null });
   }
 
   const statewideSlug = (clauseNumber: string) => provisionSlug(clauseNumber, "");
@@ -268,7 +269,7 @@ export function convertSchemes(extracted: ExtractedScheme[], o: ClassifyOptions)
       parentRef: nearestStatewideParent(clauseNumber),
       appliesToRef: null,
       scheduleNumber: null,
-      sourceUrl: null,
+      sourceUrl: canonical.get(key)!.sourceUrl,
       availability: hasText ? "full_text" : "metadata_only",
       html: hasText ? clause.html : null,
       amendmentCode: stamp?.amendment ?? null,
@@ -341,7 +342,7 @@ export function convertSchemes(extracted: ExtractedScheme[], o: ClassifyOptions)
           parentRef: null,
           appliesToRef: null,
           scheduleNumber: null,
-          sourceUrl: null,
+          sourceUrl: carryText ? e.sourceUrl ?? null : null,
           availability: carryText ? "full_text" : "metadata_only",
           html: carryText ? c.html : null,
           amendmentCode: carryText ? stamp?.amendment ?? null : null,
@@ -387,7 +388,7 @@ export function convertSchemes(extracted: ExtractedScheme[], o: ClassifyOptions)
         parentRef,
         appliesToRef,
         scheduleNumber,
-        sourceUrl: null,
+        sourceUrl: e.sourceUrl ?? null,
         availability: hasText ? "full_text" : "metadata_only",
         html: hasText ? c.html : null,
         amendmentCode: stamp?.amendment ?? null,

@@ -8,7 +8,7 @@ No official planning scheme content has been imported in this repository.
 
 - The development environment could not reach official Victorian government hosts, so no official source adapter has been run against real pages.
 - The only content in the database comes from `fixtures/synthetic.ts`. It is invented test material, marked `is_synthetic`, and shown with a "Synthetic test data" badge on every page that displays it.
-- The Word document converter (`npm run convert-schemes`, below) has been run on a set of 83 Word documents downloaded from the planning schemes site (82 schemes plus the Victoria Planning Provisions, December 2026). The output has **not** been imported into any database here, and the rights basis for republishing the text is not yet recorded.
+- The Word document converter (`npm run convert-schemes`, below) has been run on a set of 83 Word documents downloaded from the planning schemes site (82 schemes plus the Victoria Planning Provisions, December 2026). The material is published under CC BY 4.0 (attribution "© State of Victoria"); the converter records that licence, the changes made, and each document's download URL (`--rights full_text_permitted --rights-note … --source-list download-log.csv`), and clause pages show them. The output has **not** been imported into any database yet.
 - The `html-document` and `ckan-registry` adapters are written and unit-tested against parsing rules only. The structure of the official pages and datasets has **not** been confirmed. Treat both adapters as untested against real sources until an administrator has run them in dry-run mode and reviewed the report.
 
 ## Pipeline

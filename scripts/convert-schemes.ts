@@ -22,6 +22,8 @@
  *   --vpp <file.docx>        the Victoria Planning Provisions document among the inputs (default: a
  *                            file named "Victoria Planning Provisions…"); its copy of each statewide
  *                            clause is the shared text, and it is not treated as a scheme
+ *   --source-list <file.csv> document name and download URL per row (e.g. the download log); each
+ *                            clause then records the URL of the document its text came from
  *   --no-vpp                 do not use a Victoria Planning Provisions document as the reference
  *
  * Each worker may use up to CONVERT_WORKER_MEMORY_MB (default 4096) of memory. Large schemes
@@ -44,6 +46,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { convertDocx } from "@/lib/ingestion/word/convert";
+import { parseCsv } from "@/lib/ingestion/word/csv";
 import { splitSchemeHtml, type ExtractedScheme } from "@/lib/ingestion/word/split";
 import { convertSchemes, reportMarkdown, variationsCsv, type CouncilInfo, type Scope } from "@/lib/ingestion/word/classify";
 import { bundleSchema } from "@/lib/ingestion/types";
@@ -138,6 +141,19 @@ async function extractAll(files: string[], outDir: string, concurrency: number, 
   return results.filter((r): r is ExtractedScheme => r !== null);
 }
 
+const nameKey = (s: string) => s.replace(/\.docx$/i, "").replace(/\s+/g, " ").trim().toLowerCase();
+
+/** --source-list: a CSV of document name and download URL (the download log), e.g. "Alpine","https://…/2579136.docx". */
+async function readSourceList(file?: string): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  if (!file) return map;
+  for (const [name, url] of parseCsv(await readFile(file, "utf8"))) {
+    if (!name || !url || !/^https:\/\/\S+$/.test(url.trim())) continue; // header row and anything that is not an https link
+    map.set(nameKey(name), url.trim());
+  }
+  return map;
+}
+
 async function readCouncils(file?: string): Promise<Map<string, CouncilInfo>> {
   const map = new Map<string, CouncilInfo>();
   if (!file) return map;
@@ -225,6 +241,15 @@ async function main() {
   const extracted = await extractAll(files, outDir, concurrency, flag("refresh"));
   // Scheme names come from the file names ("Greater Geelong.docx") unless asked to read them from the text.
   if (!flag("names-from-content")) for (const e of extracted) e.schemeName = fileSchemeName(e.file);
+  const sources = await readSourceList(arg("source-list"));
+  if (sources.size) {
+    const missing: string[] = [];
+    for (const e of extracted) {
+      e.sourceUrl = sources.get(nameKey(path.basename(e.file))) ?? null;
+      if (!e.sourceUrl) missing.push(path.basename(e.file));
+    }
+    console.log(`Download links found for ${extracted.length - missing.length} of ${extracted.length} documents.${missing.length ? ` Missing: ${missing.join(", ")}` : ""}`);
+  }
   // The Victoria Planning Provisions document is the reference for statewide text, not a scheme.
   // --vpp names it; otherwise a file called "Victoria Planning Provisions…" is used; --no-vpp turns this off.
   const vppArg = arg("vpp");

@@ -6,6 +6,7 @@ import { parseHeading, parseBareClauseNumber, displayTitle } from "@/lib/ingesti
 import { fingerprint, isStampOnly, normalizeForFingerprint, readStamps } from "@/lib/ingestion/word/normalize";
 import { convertDocx } from "@/lib/ingestion/word/convert";
 import { inlineTextBoxes } from "@/lib/ingestion/word/textboxes";
+import { parseCsv } from "@/lib/ingestion/word/csv";
 import { clauseKey, splitSchemeHtml, type ExtractedScheme } from "@/lib/ingestion/word/split";
 import { convertSchemes, defaultScope, variationsCsv, type ConversionResult } from "@/lib/ingestion/word/classify";
 import { bundleSchema } from "@/lib/ingestion/types";
@@ -91,6 +92,13 @@ describe("stamped headings", () => {
     expect(grz.text).not.toContain("applied zone provisions");
     expect(s.clauses.find((c) => c.key === "c:37.07")!.text).toContain("applied zone provisions");
     expect(s.warnings.join(" ")).toMatch(/1 unstamped line/);
+  });
+});
+
+describe("csv", () => {
+  it("reads quoted fields with commas, quotes and line breaks", () => {
+    const csv = '"Scheme","URL"\r\n"Alpine","https://x/1.docx"\n"Victoria Planning \nProvisions","https://x/2.docx"\n"A ""b"", c",d\n';
+    expect(parseCsv(csv)).toEqual([["Scheme", "URL"], ["Alpine", "https://x/1.docx"], ["Victoria Planning \nProvisions", "https://x/2.docx"], ['A "b", c', "d"]]);
   });
 });
 

@@ -25,6 +25,8 @@ export interface ExtractedScheme {
   styles: Record<string, number>;
   /** The Victoria Planning Provisions document: the reference for statewide text, not a scheme. */
   reference?: boolean;
+  /** Where this document was downloaded from (from --source-list). */
+  sourceUrl?: string | null;
 }
 
 /**

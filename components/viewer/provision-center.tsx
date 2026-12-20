@@ -181,7 +181,7 @@ export function ProvisionCenter(p: ProvisionCenterProps) {
               {version?.sourceRetrievedAt && <span className="text-muted-foreground"> · retrieved {formatDate(version.sourceRetrievedAt)}</span>}
             </dd>
           </div>
-          {version?.rightsNote && <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Rights</dt><dd>{version.rightsNote}</dd></div>}
+          {version?.rightsNote && <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Rights</dt><dd className="break-words"><LinkedText text={version.rightsNote} /></dd></div>}
         </dl>
         <p className="mt-2 flex gap-1.5 text-xs text-muted-foreground">
           <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden />
@@ -281,5 +281,18 @@ export function ProvisionCenter(p: ProvisionCenterProps) {
         )}
       </section>
     </article>
+  );
+}
+
+/** Plain text with any http(s) links (such as a licence URL in a rights note) made clickable. */
+function LinkedText({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:)])/g).map((part, i) =>
+        i % 2 === 1
+          ? <a key={i} className="text-accent-foreground underline" href={part} target="_blank" rel="noopener noreferrer">{part}</a>
+          : part,
+      )}
+    </>
   );
 }
