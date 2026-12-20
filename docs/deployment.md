@@ -72,7 +72,7 @@ To load real content, follow `docs/ingestion.md`:
 3. Do a dry run and review the report.
 4. Enable the source.
 
-Or prepare a bundle and run `npm run ingest -- --file` from a machine with `DATABASE_URL` set. Use the direct connection, not the pooler, for long imports.
+Or prepare a bundle and run `npm run ingest -- --file` from a machine with `DATABASE_URL` set. For long imports use the direct connection or the **session pooler** (port 5432 on the pooler host), not the transaction pooler. The direct connection is IPv6-only on the free plan, so from an IPv4-only network use the session pooler. `npm run ingest -- --dir converted` imports a whole converter output folder and can be repeated until nothing is left (see [ingestion.md](ingestion.md)).
 
 ## 4. Before going live
 
