@@ -15,7 +15,9 @@ const nextConfig: NextConfig = {
   // Do not write framework-generated agent instruction files into the repository.
   agentRules: false,
   reactStrictMode: true,
-  serverExternalPackages: ["postgres", "sanitize-html"],
+  // sanitize-html is bundled, not external: it require()s htmlparser2, which is ESM-only, and
+  // Node versions without require(esm) (such as some serverless runtimes) fail to load it at runtime.
+  serverExternalPackages: ["postgres"],
   experimental: {
     // Bundle uploads and decision source text need more than the 1 MB default.
     // Hosting platforms cap request bodies (Vercel: 4.5 MB); larger imports use the CLI.

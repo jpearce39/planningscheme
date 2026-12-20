@@ -4,7 +4,7 @@
   "private": true,
   "description": "PlanThread: independent research and discussion platform for Victorian planning schemes.",
   "engines": {
-    "node": ">=20.18"
+    "node": "22.x"
   },
   "scripts": {
     "dev": "next dev",
