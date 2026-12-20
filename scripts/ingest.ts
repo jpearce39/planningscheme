@@ -4,11 +4,16 @@
  *   npm run ingest -- --file bundle.json [--dry-run]     import a prepared bundle
  *   npm run ingest -- --source <slug> [--dry-run]        run a configured import source
  *   npm run ingest -- --list                             list import sources
+ *   npm run ingest -- --dir converted [--max-minutes 8]  import a convert-schemes output folder:
+ *        statewide.bundle.json first, then schemes/*.bundle.json. Bundles already published are
+ *        skipped, so an interrupted run can simply be started again. --max-minutes stops before
+ *        starting another bundle once that much time has passed.
  *
  * Bundles are parsed as data only. HTML is sanitised and scripts are never executed.
  * Sources run only if enabled, with recorded rights, respecting robots.txt and rate limits.
  */
-import { readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
+import path from "node:path";
 import { createHash } from "node:crypto";
 import { scriptSql, arg, flag } from "./db";
 import { runBundleImport } from "@/lib/ingestion/pipeline";
@@ -36,6 +41,40 @@ async function main() {
       if (r.status !== "published" && r.status !== "dry_run") process.exitCode = 2;
       return;
     }
+    const dir = arg("dir");
+    if (dir) {
+      const files = [path.join(dir, "statewide.bundle.json")];
+      const schemeDir = path.join(dir, "schemes");
+      files.push(...(await readdir(schemeDir)).filter((f) => f.endsWith(".bundle.json")).sort().map((f) => path.join(schemeDir, f)));
+      const maxMs = Number(arg("max-minutes") ?? 0) * 60_000;
+      const started = Date.now();
+      let published = 0, skipped = 0, failed = 0;
+      for (const [i, file] of files.entries()) {
+        if (maxMs && Date.now() - started > maxMs) {
+          console.log(`Stopped after ${arg("max-minutes")} minutes. Run the same command again to continue.`);
+          break;
+        }
+        const text = await readFile(file, "utf8");
+        const key = `file:${createHash("sha256").update(text).digest("hex")}`;
+        const t0 = Date.now();
+        const r = await runBundleImport(sql, JSON.parse(text) as unknown, { trigger: "cli", idempotencyKey: key });
+        const label = `[${i + 1}/${files.length}] ${path.basename(file)}`;
+        if (r.status === "published" && !r.report) { skipped++; console.log(`${label}: already published`); continue; }
+        if (r.status === "published") {
+          published++;
+          console.log(`${label}: published in ${Math.round((Date.now() - t0) / 1000)}s ${JSON.stringify(r.report?.totals ?? {})}`);
+        } else {
+          failed++;
+          console.log(`${label}: ${r.status}${r.error ? ` (${r.error})` : ""}`);
+          for (const issue of (r.report?.issues ?? []).filter((x) => x.severity === "error").slice(0, 10)) console.log(`   [error] ${issue.code}${issue.ref ? ` (${issue.ref})` : ""}: ${issue.message}`);
+          // Schemes refer to the statewide clauses, so stop if the statewide bundle did not publish.
+          if (i === 0) break;
+        }
+      }
+      console.log(`Published ${published}, already published ${skipped}, failed ${failed}.`);
+      if (failed) process.exitCode = 2;
+      return;
+    }
     const source = arg("source");
     if (source) {
       const [src] = await sql<{ enabled: boolean; rightsStatus: string }[]>`select enabled, rights_status::text as rights_status from public.import_sources where slug = ${source}`;
@@ -47,7 +86,7 @@ async function main() {
       console.log(JSON.stringify(r, null, 2));
       return;
     }
-    console.log("Usage: npm run ingest -- --file bundle.json [--dry-run] | --source <slug> [--dry-run] | --list");
+    console.log("Usage: npm run ingest -- --file bundle.json [--dry-run] | --dir <converted folder> [--max-minutes n] | --source <slug> [--dry-run] | --list");
   } finally {
     await sql.end();
   }

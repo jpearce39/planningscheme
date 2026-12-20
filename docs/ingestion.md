@@ -175,9 +175,10 @@ Import into a database that does **not** contain the synthetic fixtures (`npm ru
 
 ```bash
 npm run ingest -- --file converted/statewide.bundle.json --dry-run
-npm run ingest -- --file converted/statewide.bundle.json
-for f in converted/schemes/*.bundle.json; do npm run ingest -- --file "$f"; done
+npm run ingest -- --dir converted --max-minutes 8
 ```
+
+`--dir` imports `statewide.bundle.json` first, then every bundle in `schemes/`. Bundles already published are skipped (the idempotency key is the file's SHA-256), so a run that stops, or reaches `--max-minutes`, can be repeated until it reports nothing left. It stops if the statewide bundle fails. For a hosted Supabase database, point `DATABASE_URL` at the session pooler or the direct connection, not the transaction pooler (see [deployment.md](deployment.md)).
 
 ### Limits
 
@@ -194,6 +195,7 @@ npm run convert-schemes -- --input ./word-docs --out converted
 npm run ingest -- --list
 npm run ingest -- --file ./bundle.json --dry-run
 npm run ingest -- --file ./bundle.json
+npm run ingest -- --dir converted --max-minutes 8
 npm run ingest -- --source <slug> --dry-run
 npm run db:seed:fixtures                     # synthetic fixtures (development and tests only)
 npm run db:seed:fixtures -- --amend --with-community
