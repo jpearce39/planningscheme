@@ -12,6 +12,7 @@ import { convertDocx } from "@/lib/ingestion/word/convert";
 import { splitSchemeHtml, type ExtractedScheme } from "@/lib/ingestion/word/split";
 import { convertSchemes, type ConversionResult } from "@/lib/ingestion/word/classify";
 import { runBundleImport } from "@/lib/ingestion/pipeline";
+import { linkCouncils } from "@/lib/ingestion/councils";
 import { extraCapitalCity, syntheticSchemeDocx } from "../support/scheme-docx";
 
 // Same leading digit, so zones (3x), overlays (4x) and policy (1x) keep their meaning.
@@ -106,5 +107,31 @@ describe("importing converted Word documents", () => {
     const again = await runBundleImport(getSql(), result.statewide, { trigger: "cli" });
     expect(again.report!.totals.changed).toBe(0);
     expect(again.report!.totals.added).toBe(0);
+  });
+
+  it("links schemes to councils in one transaction, changing nothing on a dry run or an unknown slug", async () => {
+    const sql = getSql();
+    const councilName = async () =>
+      (await sql<{ name: string }[]>`select c.name from public.planning_schemes s join public.councils c on c.id = s.council_id where s.slug = 'wordalpha'`)[0]?.name;
+    const row = { schemeSlug: "wordalpha", name: "Wordalpha Renamed Synthetic Council", councilSlug: "wordalpha", websiteUrl: null };
+
+    const unknown = await linkCouncils(sql, [row, { ...row, schemeSlug: "no-such-scheme" }]);
+    expect(unknown.applied).toBe(false);
+    expect(unknown.unknownSchemes).toEqual(["no-such-scheme"]);
+    expect(await councilName()).toBe("Wordalpha Synthetic Council");
+
+    const dry = await linkCouncils(sql, [row], { dryRun: true });
+    expect(dry.applied).toBe(false);
+    expect(dry.linked).toEqual([{ scheme: "wordalpha", council: row.name, change: "unchanged" }]);
+    expect(await councilName()).toBe("Wordalpha Synthetic Council");
+
+    const real = await linkCouncils(sql, [row]);
+    expect(real.applied).toBe(true);
+    expect(await councilName()).toBe(row.name);
+    const [audit] = await sql<{ n: number }[]>`select count(*)::int n from public.audit_logs where action = 'councils.linked'`;
+    expect(audit!.n).toBeGreaterThan(0);
+
+    await linkCouncils(sql, [{ ...row, name: "Wordalpha Synthetic Council" }]);
+    expect(await councilName()).toBe("Wordalpha Synthetic Council");
   });
 });

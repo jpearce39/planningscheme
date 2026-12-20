@@ -8,7 +8,7 @@ No official planning scheme content has been imported in this repository.
 
 - The development environment could not reach official Victorian government hosts, so no official source adapter has been run against real pages.
 - The only content in the database comes from `fixtures/synthetic.ts`. It is invented test material, marked `is_synthetic`, and shown with a "Synthetic test data" badge on every page that displays it.
-- The Word document converter (`npm run convert-schemes`, below) has been run on a set of 83 Word documents downloaded from the planning schemes site (82 schemes plus the Victoria Planning Provisions, December 2026). The material is published under CC BY 4.0 (attribution "© State of Victoria"); the converter records that licence, the changes made, and each document's download URL (`--rights full_text_permitted --rights-note … --source-list download-log.csv`), and clause pages show them. On 20 December 2026 the output was imported into the project's hosted Supabase database with `npm run ingest -- --dir` (83 published jobs). Checked counts afterwards: 1,562 statewide provisions, 11,304 council provisions, 105,714 scheme-to-provision links across 82 schemes, and every stored version carries the "© State of Victoria" rights note. The repository itself still contains no official text. Schemes are not yet linked to councils.
+- The Word document converter (`npm run convert-schemes`, below) has been run on a set of 83 Word documents downloaded from the planning schemes site (82 schemes plus the Victoria Planning Provisions, December 2026). The material is published under CC BY 4.0 (attribution "© State of Victoria"); the converter records that licence, the changes made, and each document's download URL (`--rights full_text_permitted --rights-note … --source-list download-log.csv`), and clause pages show them. On 20 December 2026 the output was imported into the project's hosted Supabase database with `npm run ingest -- --dir` (83 published jobs). Checked counts afterwards: 1,562 statewide provisions, 11,304 council provisions, 105,714 scheme-to-provision links across 82 schemes, and every stored version carries the "© State of Victoria" rights note. The repository itself still contains no official text. The 79 council schemes were then linked to councils from `data/councils.csv` (`npm run ingest -- --councils data/councils.csv`). Alpine Resorts, French Island and Sandstone Island, and Port of Melbourne have no council and are left unlinked.
 - The `html-document` and `ckan-registry` adapters are written and unit-tested against parsing rules only. The structure of the official pages and datasets has **not** been confirmed. Treat both adapters as untested against real sources until an administrator has run them in dry-run mode and reviewed the report.
 
 ## Pipeline
@@ -178,7 +178,9 @@ npm run ingest -- --file converted/statewide.bundle.json --dry-run
 npm run ingest -- --dir converted --max-minutes 8
 ```
 
-`--dir` imports `statewide.bundle.json` first, then every bundle in `schemes/`. Bundles already published are skipped (the idempotency key is the file's SHA-256), so a run that stops, or reaches `--max-minutes`, can be repeated until it reports nothing left. It stops if the statewide bundle fails. For a hosted Supabase database, point `DATABASE_URL` at the session pooler or the direct connection, not the transaction pooler (see [deployment.md](deployment.md)).
+`--dir` imports `statewide.bundle.json` first, then every bundle in `schemes/`. Bundles already published are skipped (the idempotency key is the file's SHA-256), so a run that stops, or reaches `--max-minutes`, can be repeated until it reports nothing left. It stops if the statewide bundle fails.
+
+`--councils <csv>` links schemes that are already imported to councils, without re-importing any clause text. It reads the same file as `convert-schemes --councils` (`scheme_slug,council_name[,council_slug][,website_url]`). [`data/councils.csv`](../data/councils.csv) names each council after its scheme, without "Planning Scheme" (Darebin Planning Scheme → Darebin). The change runs in one transaction and is written to the audit log; an unknown scheme slug changes nothing. For a hosted Supabase database, point `DATABASE_URL` at the session pooler or the direct connection, not the transaction pooler (see [deployment.md](deployment.md)).
 
 ### Limits
 
@@ -196,6 +198,8 @@ npm run ingest -- --list
 npm run ingest -- --file ./bundle.json --dry-run
 npm run ingest -- --file ./bundle.json
 npm run ingest -- --dir converted --max-minutes 8
+npm run ingest -- --councils data/councils.csv --dry-run
+npm run ingest -- --councils data/councils.csv
 npm run ingest -- --source <slug> --dry-run
 npm run db:seed:fixtures                     # synthetic fixtures (development and tests only)
 npm run db:seed:fixtures -- --amend --with-community

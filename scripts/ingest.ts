@@ -8,6 +8,9 @@
  *        statewide.bundle.json first, then schemes/*.bundle.json. Bundles already published are
  *        skipped, so an interrupted run can simply be started again. --max-minutes stops before
  *        starting another bundle once that much time has passed.
+ *   npm run ingest -- --councils councils.csv [--dry-run]
+ *        link existing schemes to councils (scheme_slug,council_name[,council_slug][,website_url]).
+ *        One transaction: an unknown scheme slug changes nothing. Clause text is not touched.
  *
  * Bundles are parsed as data only. HTML is sanitised and scripts are never executed.
  * Sources run only if enabled, with recorded rights, respecting robots.txt and rate limits.
@@ -18,6 +21,8 @@ import { createHash } from "node:crypto";
 import { scriptSql, arg, flag } from "./db";
 import { runBundleImport } from "@/lib/ingestion/pipeline";
 import { runImportSource } from "@/lib/ingestion/run-source";
+import { parseCouncilsCsv } from "@/lib/ingestion/councils-csv";
+import { linkCouncils } from "@/lib/ingestion/councils";
 
 async function main() {
   const sql = scriptSql();
@@ -25,6 +30,26 @@ async function main() {
     if (flag("list")) {
       const rows = await sql`select slug, name, adapter, enabled, rights_status::text as rights, last_checked_at from public.import_sources order by slug`;
       console.table(rows);
+      return;
+    }
+    const councilsFile = arg("councils");
+    if (councilsFile) {
+      const { rows, errors } = parseCouncilsCsv(await readFile(councilsFile, "utf8"));
+      if (errors.length) {
+        for (const e of errors) console.error(e);
+        throw new Error(`${errors.length} problem(s) in ${councilsFile}; nothing was changed.`);
+      }
+      const dryRun = flag("dry-run");
+      const r = await linkCouncils(sql, rows, { dryRun });
+      const count = (c: string) => r.linked.filter((l) => l.change === c).length;
+      if (r.unknownSchemes.length) {
+        console.error(`Unknown scheme slug(s): ${r.unknownSchemes.join(", ")}. Nothing was changed.`);
+        process.exitCode = 1;
+        return;
+      }
+      for (const l of r.linked.filter((x) => x.change !== "unchanged")) console.log(`${l.scheme} -> ${l.council} (${l.change})`);
+      console.log(`${dryRun ? "Dry run, nothing changed: would link" : "Linked"} ${r.linked.length} scheme(s): ${count("new")} new, ${count("changed")} changed, ${count("unchanged")} unchanged.`);
+      if (r.schemesWithoutCouncil.length) console.log(`Schemes without a council: ${r.schemesWithoutCouncil.join(", ")}`);
       return;
     }
     const file = arg("file");

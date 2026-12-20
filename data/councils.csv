@@ -1,0 +1,83 @@
+# Councils for each planning scheme, for convert-schemes --councils and ingest --councils.
+# Council name = the scheme's name without "Planning Scheme" (e.g. Darebin Planning Scheme -> Darebin).
+# Not listed, because no council administers them: alpine-resorts, french-island-and-sandstone-island, port-of-melbourne.
+scheme_slug,council_name
+alpine,Alpine
+ararat,Ararat
+ballarat,Ballarat
+banyule,Banyule
+bass-coast,Bass Coast
+baw-baw,Baw Baw
+bayside,Bayside
+benalla,Benalla
+boroondara,Boroondara
+brimbank,Brimbank
+buloke,Buloke
+campaspe,Campaspe
+cardinia,Cardinia
+casey,Casey
+central-goldfields,Central Goldfields
+colac-otway,Colac Otway
+corangamite,Corangamite
+darebin,Darebin
+east-gippsland,East Gippsland
+frankston,Frankston
+gannawarra,Gannawarra
+glen-eira,Glen Eira
+glenelg,Glenelg
+golden-plains,Golden Plains
+greater-bendigo,Greater Bendigo
+greater-dandenong,Greater Dandenong
+greater-geelong,Greater Geelong
+greater-shepparton,Greater Shepparton
+hepburn,Hepburn
+hindmarsh,Hindmarsh
+hobsons-bay,Hobsons Bay
+horsham,Horsham
+hume,Hume
+indigo,Indigo
+kingston,Kingston
+knox,Knox
+latrobe,Latrobe
+loddon,Loddon
+macedon-ranges,Macedon Ranges
+manningham,Manningham
+mansfield,Mansfield
+maribyrnong,Maribyrnong
+maroondah,Maroondah
+melbourne,Melbourne
+melton,Melton
+merri-bek,Merri-bek
+mildura,Mildura
+mitchell,Mitchell
+moira,Moira
+monash,Monash
+moonee-valley,Moonee Valley
+moorabool,Moorabool
+mornington-peninsula,Mornington Peninsula
+mount-alexander,Mount Alexander
+moyne,Moyne
+murrindindi,Murrindindi
+nillumbik,Nillumbik
+northern-grampians,Northern Grampians
+port-phillip,Port Phillip
+pyrenees,Pyrenees
+queenscliffe,Queenscliffe
+south-gippsland,South Gippsland
+southern-grampians,Southern Grampians
+stonnington,Stonnington
+strathbogie,Strathbogie
+surf-coast,Surf Coast
+swan-hill,Swan Hill
+towong,Towong
+wangaratta,Wangaratta
+warrnambool,Warrnambool
+wellington,Wellington
+west-wimmera,West Wimmera
+whitehorse,Whitehorse
+whittlesea,Whittlesea
+wodonga,Wodonga
+wyndham,Wyndham
+yarra,Yarra
+yarra-ranges,Yarra Ranges
+yarriambiack,Yarriambiack

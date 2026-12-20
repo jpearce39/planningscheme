@@ -7,6 +7,7 @@ import { fingerprint, isStampOnly, normalizeForFingerprint, readStamps } from "@
 import { convertDocx } from "@/lib/ingestion/word/convert";
 import { inlineTextBoxes } from "@/lib/ingestion/word/textboxes";
 import { parseCsv } from "@/lib/ingestion/word/csv";
+import { parseCouncilsCsv } from "@/lib/ingestion/councils-csv";
 import { clauseKey, splitSchemeHtml, type ExtractedScheme } from "@/lib/ingestion/word/split";
 import { convertSchemes, defaultScope, variationsCsv, type ConversionResult } from "@/lib/ingestion/word/classify";
 import { bundleSchema } from "@/lib/ingestion/types";
@@ -99,6 +100,23 @@ describe("csv", () => {
   it("reads quoted fields with commas, quotes and line breaks", () => {
     const csv = '"Scheme","URL"\r\n"Alpine","https://x/1.docx"\n"Victoria Planning \nProvisions","https://x/2.docx"\n"A ""b"", c",d\n';
     expect(parseCsv(csv)).toEqual([["Scheme", "URL"], ["Alpine", "https://x/1.docx"], ["Victoria Planning \nProvisions", "https://x/2.docx"], ['A "b", c', "d"]]);
+  });
+});
+
+describe("councils csv", () => {
+  it("reads rows, skips the header and comments, and defaults the council slug", () => {
+    const { rows, errors } = parseCouncilsCsv("# note\nscheme_slug,council_name\ndarebin,Darebin\nmerri-bek,Merri-bek,merri-bek-council,https://example.org\n");
+    expect(errors).toEqual([]);
+    expect(rows).toEqual([
+      { schemeSlug: "darebin", name: "Darebin", councilSlug: "darebin", websiteUrl: null },
+      { schemeSlug: "merri-bek", name: "Merri-bek", councilSlug: "merri-bek-council", websiteUrl: "https://example.org" },
+    ]);
+  });
+
+  it("reports bad slugs, missing names, http links and duplicates", () => {
+    const { rows, errors } = parseCouncilsCsv("Bad Name,X\nalpha,\nbravo,Bravo,,http://example.org\ncharlie,Charlie\ncharlie,Charlie again\n");
+    expect(rows.map((r) => r.schemeSlug)).toEqual(["charlie"]);
+    expect(errors).toHaveLength(4);
   });
 });
 

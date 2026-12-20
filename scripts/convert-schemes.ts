@@ -47,6 +47,7 @@ import os from "node:os";
 import path from "node:path";
 import { convertDocx } from "@/lib/ingestion/word/convert";
 import { parseCsv } from "@/lib/ingestion/word/csv";
+import { parseCouncilsCsv } from "@/lib/ingestion/councils-csv";
 import { splitSchemeHtml, type ExtractedScheme } from "@/lib/ingestion/word/split";
 import { convertSchemes, reportMarkdown, variationsCsv, type CouncilInfo, type Scope } from "@/lib/ingestion/word/classify";
 import { bundleSchema } from "@/lib/ingestion/types";
@@ -157,14 +158,9 @@ async function readSourceList(file?: string): Promise<Map<string, string>> {
 async function readCouncils(file?: string): Promise<Map<string, CouncilInfo>> {
   const map = new Map<string, CouncilInfo>();
   if (!file) return map;
-  const lines = (await readFile(file, "utf8")).split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#"));
-  for (const [i, line] of lines.entries()) {
-    const cols = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
-    if (i === 0 && /slug/i.test(cols[0] ?? "")) continue; // header
-    const [schemeSlug, name, councilSlug, websiteUrl] = cols;
-    if (!schemeSlug || !name) continue;
-    map.set(schemeSlug, { name, slug: councilSlug || undefined, websiteUrl: websiteUrl || null });
-  }
+  const { rows, errors } = parseCouncilsCsv(await readFile(file, "utf8"));
+  if (errors.length) throw new Error(`Problems in ${file}:\n${errors.join("\n")}`);
+  for (const r of rows) map.set(r.schemeSlug, { name: r.name, slug: r.councilSlug, websiteUrl: r.websiteUrl });
   return map;
 }
 
