@@ -8,6 +8,7 @@ No official planning scheme content has been imported in this repository.
 
 - The development environment could not reach official Victorian government hosts, so no official source adapter has been run against real pages.
 - The only content in the database comes from `fixtures/synthetic.ts`. It is invented test material, marked `is_synthetic`, and shown with a "Synthetic test data" badge on every page that displays it.
+- The Word document converter (`npm run convert-schemes`, below) has been tested on synthetic Word files only, not yet on the real scheme documents.
 - The `html-document` and `ckan-registry` adapters are written and unit-tested against parsing rules only. The structure of the official pages and datasets has **not** been confirmed. Treat both adapters as untested against real sources until an administrator has run them in dry-run mode and reviewed the report.
 
 ## Pipeline
@@ -115,9 +116,78 @@ How adapters fetch (`lib/ingestion/http.ts`):
 
 The scheduled job (`/api/cron/ingest`, daily in `vercel.json`) runs at most five enabled sources per run.
 
+## Converting Word documents
+
+`npm run convert-schemes` turns a folder of planning scheme Word documents (`.docx`) into one statewide bundle and one bundle per scheme. Each clause is stored once.
+
+```bash
+# 1. Calibrate on one document first: shows the styles, detected scheme name and clauses
+npm run convert-schemes -- --inspect "/path/to/Nillumbik.docx"
+
+# 2. Convert the whole folder
+npm run convert-schemes -- --input /path/to/word-docs --out converted \
+  --rights full_text_permitted --rights-note "<licence or permission relied on>" \
+  --source-url "https://…" --retrieved 2026-12-20 --councils councils.csv
+```
+
+### How duplicates are removed
+
+1. **Word → HTML** (`lib/ingestion/word/convert.ts`, using mammoth).
+   - Headings and tables are kept. Images and running headers/footers are dropped.
+   - Paragraph styles with heading-like names, and short all-bold paragraphs, count as heading candidates.
+   - Documents convert in parallel child processes (`--concurrency`, default 4). Results are cached in `converted/extracted/`, so later runs only re-classify. Use `--refresh` to re-convert.
+2. **Split into clauses** (`split.ts`).
+   - New clauses start at headings like `55.04-6 Overlooking objective`, `15.01-1S Urban design`, `SCHEDULE 1 TO CLAUSE 32.08 …` and `SCHEDULE 1 TO THE GENERAL RESIDENTIAL ZONE`.
+   - Headings inside tables are found, as are a clause number and its title in separate paragraphs.
+   - Contents-page entries (dot leaders) are ignored. A repeated heading keeps the copy with the most text.
+   - Amendment stamps next to headings (`21/11/2025 VC250`) become each clause's amendment code and date.
+3. **Fingerprint** (`normalize.ts`).
+   - Curly/straight quotes, dash types, non-breaking spaces, paragraph breaks and the stamps themselves are removed.
+   - The rest is hashed, so two copies get the same fingerprint exactly when their wording is the same.
+4. **Classify** (`classify.ts`).
+   - **Scope comes from the scheme structure.** Schedules, `L` clauses (e.g. `15.01-1L`) and the municipal strategy (`02.xx`, or `21.xx`/`22.xx` in older schemes) are council content.
+   - **Every other numbered clause is statewide** (Victoria Planning Provisions), even if only some schemes include it, such as the Capital City Zone.
+   - Use `--overrides overrides.json` (`{"c:37.04": "local"}`) to force a clause either way.
+   - **Text comes from the fingerprints.** For each statewide clause, the version used by the most schemes is stored once as the shared text. Ties go to the newest stamp date.
+   - **Differing copies.** A scheme whose copy differs is listed in `report.md` and `variations.csv` with a word diff and a hint:
+     - `older`: its stamp date is earlier than the common version's, so it is probably an out-of-date copy, not a local rule.
+     - `newer`: the common version may itself be out of date.
+     - `same-or-unknown`: check the diff.
+   - With `--variations include` (the default), a differing copy is imported as that council's local variation, and the shared statewide text is left unchanged. With `--variations review`, differences are only reported.
+   - Council clauses with identical text in several schemes stay separate records, because each belongs to its council.
+
+### Councils
+
+The documents name schemes, not councils. To link each scheme to its council (needed for council-specific discussion), pass a CSV:
+
+```csv
+scheme_slug,council_name,council_slug,website_url
+nillumbik,Nillumbik Shire Council,nillumbik,https://…
+```
+
+`report.md` lists the scheme slugs it detected and any schemes without a council. Check the detected names, because running headers are not read.
+
+### Importing the output
+
+Import into a database that does **not** contain the synthetic fixtures (`npm run db:reset`, without `db:seed:fixtures`). The fixtures use some of the same clause numbers. Import the statewide bundle first, then the schemes:
+
+```bash
+npm run ingest -- --file converted/statewide.bundle.json --dry-run
+npm run ingest -- --file converted/statewide.bundle.json
+for f in converted/schemes/*.bundle.json; do npm run ingest -- --file "$f"; done
+```
+
+### Limits
+
+- Tested only on synthetic Word documents (`tests/support/scheme-docx.ts`), **not yet on the real scheme documents**. Use `--inspect` on a few real files and adjust the heading rules in `headings.ts` if clauses are missed or split wrongly.
+- Images, maps and diagrams are not imported; the report counts what was omitted per scheme.
+- Each worker may use up to `CONVERT_WORKER_MEMORY_MB` (default 4096) of memory. Lower `--concurrency` if the machine runs short of memory.
+
 ## Commands
 
 ```bash
+npm run convert-schemes -- --inspect file.docx
+npm run convert-schemes -- --input ./word-docs --out converted
 npm run ingest -- --list
 npm run ingest -- --file ./bundle.json --dry-run
 npm run ingest -- --file ./bundle.json

@@ -3,11 +3,20 @@
  * identity: provisions are identified by UUID and (owner scheme, slug).
  */
 
-/** Matches clause references such as 55, 55.04, 55.04-6, 32.08-s1, 52.06-9 */
-export const CLAUSE_NUMBER_RE = /^\d{1,2}(?:\.\d{1,2})?(?:-\d{1,3})?$/;
+/**
+ * Matches clause numbers such as 55, 55.04, 55.04-6, 52.06-9 and the
+ * planning policy framework forms 15.01-1S (state), 15.01-1R (regional)
+ * and 15.01-1L (local).
+ */
+export const CLAUSE_NUMBER_RE = /^\d{1,2}(?:\.\d{1,2})?(?:-\d{1,3}[SRL]?)?$/i;
 
 export function isClauseNumber(q: string): boolean {
   return CLAUSE_NUMBER_RE.test(q.trim());
+}
+
+/** Canonical display form: "15.01-1s" -> "15.01-1S". */
+export function normalizeClauseNumber(q: string): string {
+  return q.trim().replace(/[srl]$/, (m) => m.toUpperCase());
 }
 
 /**
@@ -34,11 +43,11 @@ export function provisionSlug(clauseNumber: string | null, title: string, schedu
 /** "55.04-6" -> ["55", "55.04", "55.04-6"] */
 export function clauseAncestors(clauseNumber: string): string[] {
   const out: string[] = [];
-  const m = /^(\d{1,2})(?:\.(\d{1,2}))?(?:-(\d{1,3}))?$/.exec(clauseNumber);
+  const m = /^(\d{1,2})(?:\.(\d{1,2}))?(?:-(\d{1,3}[SRL]?))?$/i.exec(clauseNumber);
   if (!m) return [clauseNumber];
   out.push(m[1]!);
   if (m[2]) out.push(`${m[1]}.${m[2]}`);
-  if (m[3]) out.push(`${m[1]}.${m[2]}-${m[3]}`);
+  if (m[3]) out.push(`${m[1]}.${m[2]}-${m[3].toUpperCase()}`);
   return out;
 }
 

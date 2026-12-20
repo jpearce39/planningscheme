@@ -4,7 +4,7 @@ import { formatNeutralCitation, normalizeCitation, normalizeSourceUrl, parseNeut
 
 describe("clause numbers", () => {
   it("recognises exact clause numbers", () => {
-    for (const c of ["55", "55.04", "55.04-6", "32.08"]) expect(isClauseNumber(c)).toBe(true);
+    for (const c of ["55", "55.04", "55.04-6", "32.08", "15.01-1S", "15.01-1L", "11.01-1R"]) expect(isClauseNumber(c)).toBe(true);
     for (const c of ["overlooking", "55.04.6", "abc", ""]) expect(isClauseNumber(c)).toBe(false);
   });
   it("sorts numerically, not lexically", () => {
@@ -13,6 +13,7 @@ describe("clause numbers", () => {
   });
   it("derives ancestors and slugs", () => {
     expect(clauseAncestors("55.04-6")).toEqual(["55", "55.04", "55.04-6"]);
+    expect(clauseAncestors("15.01-1s")).toEqual(["15", "15.01", "15.01-1S"]);
     expect(provisionSlug("55.04-6", "x")).toBe("55.04-6");
   });
 });

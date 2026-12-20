@@ -1,6 +1,6 @@
 import "server-only";
 import type { Queryable } from "@/lib/db";
-import { isClauseNumber } from "@/lib/provisions/clause";
+import { isClauseNumber, normalizeClauseNumber } from "@/lib/provisions/clause";
 import { normalizeCitation } from "@/lib/citations";
 
 export const SEARCH_TYPES = ["provisions", "schemes", "discussions", "questions", "decisions"] as const;
@@ -57,7 +57,7 @@ export async function search(db: Queryable, o: SearchOptions) {
   const like = `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
   const order = (dateCol: string) => (o.sort === "newest" ? db`order by ${db(dateCol)} desc nulls last` : db`order by rank desc`);
   const results: Record<SearchType, SearchHit[]> = { provisions: [], schemes: [], discussions: [], questions: [], decisions: [] };
-  const exact = isClauseNumber(q) ? await exactClauseMatches(db, q) : [];
+  const exact = isClauseNumber(q) ? await exactClauseMatches(db, normalizeClauseNumber(q)) : [];
 
   if (q.length >= 2 && want("provisions")) {
     const rows = await db<(Omit<SearchHit, "type" | "href" | "badges"> & { slug: string; ownerSchemeSlug: string | null; ownerSchemeName: string | null; provisionType: string; availability: string | null })[]>`

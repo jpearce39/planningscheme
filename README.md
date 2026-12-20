@@ -96,6 +96,7 @@ To use Supabase locally instead, run `npx supabase start`. Set `DATABASE_URL` to
 | `npm run db:migrate` / `db:reset` | Plain-PostgreSQL migrations (refused on Supabase) |
 | `npm run db:seed:fixtures` | Synthetic fixtures (refused in production) |
 | `npm run admin:bootstrap` | Create or promote a local admin (local auth provider) |
+| `npm run convert-schemes` | Convert planning scheme Word documents into import bundles, removing duplicated clauses; see [docs/ingestion.md](docs/ingestion.md#converting-word-documents) |
 | `npm run ingest` | Import bundles or run configured sources; see [docs/ingestion.md](docs/ingestion.md) |
 
 To create the integration test database once:

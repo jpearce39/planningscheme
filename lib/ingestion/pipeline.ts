@@ -371,7 +371,10 @@ async function stageValidateAndPublish(tx: Tx, b: ImportBundle, jobId: string, d
     if (b.scheme && r.ownerSchemeId === null && current && current.contentHash !== hash) {
       if (availability === "metadata_only") {
         // the scheme bundle only references the statewide provision
-      } else if (current.availability !== "metadata_only") {
+      } else {
+        // Includes the case where the statewide record has no text yet: a
+        // scheme's copy is still stored against that scheme, never as the
+        // shared statewide version.
         report.totals.localVariations++;
         issue("warning", "suspected_local_variation",
           `${r.ref}: the text in this scheme differs from the shared statewide version. Stored as a local variation of ${r.slug} for ${b.scheme.slug}; the statewide text was not changed.`, r.ref);
@@ -442,12 +445,15 @@ async function stageValidateAndPublish(tx: Tx, b: ImportBundle, jobId: string, d
   }
 
   if (schemeId) {
+    // Statewide provisions this scheme has its own wording for (set here, when the row is written).
+    const varied = new Set(localVariants.map((l) => resolved.get(l.ref.replace(/#local$/, ""))?.provisionId).filter(Boolean));
     for (const r of [...resolved.values(), ...localVariants]) {
       await tx`
-        insert into public.scheme_provisions (scheme_id, provision_id, slug, sort_key, last_import_job_id)
-        values (${schemeId}, ${r.provisionId}, ${r.slug}, ${clauseSortKey(r.bp.clauseNumber ?? null, r.bp.scheduleNumber ?? null)}, ${jobId})
+        insert into public.scheme_provisions (scheme_id, provision_id, slug, sort_key, last_import_job_id, has_local_variation)
+        values (${schemeId}, ${r.provisionId}, ${r.slug}, ${clauseSortKey(r.bp.clauseNumber ?? null, r.bp.scheduleNumber ?? null)}, ${jobId},
+                ${varied.has(r.provisionId)})
         on conflict (scheme_id, provision_id) do update set last_seen_at = now(), last_import_job_id = excluded.last_import_job_id,
-          slug = excluded.slug, sort_key = excluded.sort_key`;
+          slug = excluded.slug, sort_key = excluded.sort_key, has_local_variation = excluded.has_local_variation`;
     }
     const status = b.synthetic
       ? "synthetic_fixture"
