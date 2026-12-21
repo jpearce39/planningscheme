@@ -87,6 +87,40 @@ export async function schemeNavLevel(db: Queryable, schemeId: string, parentId: 
     limit 500`;
 }
 
+export interface ContentsNode {
+  provisionId: string;
+  slug: string;
+  clauseNumber: string | null;
+  title: string;
+  isLocal: boolean;
+  children: ContentsNode[];
+}
+
+/**
+ * The whole contents tree of a scheme (every active provision, nested as in
+ * the navigation), for the scheme's contents page. One query; a scheme has
+ * roughly 1,000 to 1,600 provisions.
+ */
+export async function schemeContents(db: Queryable, schemeId: string): Promise<ContentsNode[]> {
+  const rows = await db<{ provisionId: string; slug: string; clauseNumber: string | null; title: string; isLocal: boolean; navParent: string | null }[]>`
+    select p.id as provision_id, sp.slug, p.clause_number, p.title, p.owner_scheme_id is not null as is_local,
+           coalesce(p.parent_id, case when p.provision_type in ('zone_schedule','overlay_schedule') then p.applies_to_id end) as nav_parent
+    from public.scheme_provisions sp
+    join public.provisions p on p.id = sp.provision_id
+    where sp.scheme_id = ${schemeId} and p.status = 'active'
+    order by sp.sort_key
+    limit 5000`;
+  const byId = new Map<string, ContentsNode>();
+  for (const r of rows) byId.set(r.provisionId, { provisionId: r.provisionId, slug: r.slug, clauseNumber: r.clauseNumber, title: r.title, isLocal: r.isLocal, children: [] });
+  const roots: ContentsNode[] = [];
+  for (const r of rows) {
+    const node = byId.get(r.provisionId)!;
+    const parent = r.navParent && r.navParent !== r.provisionId ? byId.get(r.navParent) : undefined;
+    (parent ? parent.children : roots).push(node);
+  }
+  return roots;
+}
+
 /** Ancestor chain (root first) of a provision within the scheme navigation. */
 export async function navAncestors(db: Queryable, provisionId: string): Promise<string[]> {
   const rows = await db<{ id: string }[]>`

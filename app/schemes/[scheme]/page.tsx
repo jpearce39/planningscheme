@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { withUserDb } from "@/lib/db";
-import { getSchemeBySlug, listSchemes, popularProvisionsForCouncil } from "@/lib/domain/schemes";
+import { getSchemeBySlug, listSchemes, popularProvisionsForCouncil, schemeContents } from "@/lib/domain/schemes";
+import { groupIntoSections } from "@/lib/provisions/sections";
+import { SchemeContents } from "@/components/viewer/scheme-contents";
 import { listRecentDiscussions } from "@/lib/domain/discussions";
 import { isFollowing } from "@/lib/domain/engagement";
 import { ViewerShell } from "@/components/viewer/viewer-shell";
@@ -30,18 +32,14 @@ export default async function SchemePage({ params }: Props) {
   const data = await withUserDb(userId, async (tx) => {
     const scheme = await getSchemeBySlug(tx, slug);
     if (!scheme) return null;
-    const [allSchemes, popular, discussions, following, schedules] = await Promise.all([
+    const [allSchemes, popular, discussions, following, contents] = await Promise.all([
       listSchemes(tx),
       scheme.councilId ? popularProvisionsForCouncil(tx, scheme.councilId, scheme.slug) : Promise.resolve([]),
       scheme.councilId ? listRecentDiscussions(tx, { councilId: scheme.councilId, limit: 8, userId }) : Promise.resolve([]),
       userId && scheme.councilId ? isFollowing(tx, userId, { type: "council", councilId: scheme.councilId }) : Promise.resolve(false),
-      tx<{ slug: string; clauseNumber: string | null; title: string; provisionType: string }[]>`
-        select sp.slug, p.clause_number, p.title, p.provision_type::text as provision_type
-        from public.scheme_provisions sp join public.provisions p on p.id = sp.provision_id
-        where sp.scheme_id = ${scheme.id} and p.owner_scheme_id = ${scheme.id} and p.status = 'active'
-        order by sp.sort_key limit 100`,
+      schemeContents(tx, scheme.id),
     ]);
-    return { scheme, allSchemes, popular, discussions, following, schedules };
+    return { scheme, allSchemes, popular, discussions, following, sections: groupIntoSections(contents) };
   });
   if (!data) notFound();
   const { scheme } = data;
@@ -85,19 +83,11 @@ export default async function SchemePage({ params }: Props) {
             <div><dt className="text-xs text-muted-foreground">Last checked against source</dt><dd>{scheme.lastCheckedAt ? formatDate(scheme.lastCheckedAt) : "Never"}</dd></div>
           </dl>
 
-          <section className="space-y-2" aria-labelledby="local-h">
-            <SectionHeading><span id="local-h">Local provisions and schedules</span></SectionHeading>
-            {data.schedules.length ? (
-              <ul className="divide-y rounded-md border bg-surface">
-                {data.schedules.map((s) => (
-                  <li key={s.slug}>
-                    <Link href={`/schemes/${scheme.slug}/clause/${s.slug}`} className="flex gap-2 px-3 py-2 text-sm hover:bg-surface-muted">
-                      {s.clauseNumber && <span className="font-mono text-xs text-muted-foreground">{s.clauseNumber}</span>}{s.title}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : <EmptyState title="No local provisions imported" />}
+          <section className="space-y-2" aria-labelledby="contents-main-h">
+            <SectionHeading><span id="contents-main-h">Contents</span></SectionHeading>
+            {data.sections.length ? (
+              <SchemeContents schemeSlug={scheme.slug} sections={data.sections} />
+            ) : <EmptyState title="No provisions imported" />}
           </section>
 
           {data.popular.length > 0 && (

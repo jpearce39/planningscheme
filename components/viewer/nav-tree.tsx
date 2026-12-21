@@ -18,14 +18,24 @@ export interface TreeNode {
  * Lazily-loaded scheme navigation (WAI-ARIA tree pattern). The server
  * pre-loads the root level and the ancestors of the current provision.
  */
-export function NavTree({ schemeSlug, roots, preloaded, currentId }: {
-  schemeSlug: string;
+export interface TreeSection {
+  key: string;
+  title: string;
   roots: TreeNode[];
+}
+
+export function NavTree({ schemeSlug, sections, preloaded, currentId, openSections }: {
+  schemeSlug: string;
+  /** Top-level clauses grouped into the scheme's sections (00, 10, 20 …). */
+  sections: TreeSection[];
   preloaded: Record<string, TreeNode[]>;
   currentId: string | null;
+  /** Sections open at first render, e.g. the one holding the current clause. */
+  openSections: string[];
 }) {
   const [children, setChildren] = useState<Record<string, TreeNode[]>>(preloaded);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(Object.keys(preloaded)));
+  const [openSec, setOpenSec] = useState<Set<string>>(() => new Set(openSections));
   const [loading, setLoading] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const treeRef = useRef<HTMLUListElement>(null);
@@ -76,7 +86,7 @@ export function NavTree({ schemeSlug, roots, preloaded, currentId }: {
     else if (e.key === "End") go(items.length - 1);
     else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
       const li = (document.activeElement as HTMLElement).closest<HTMLElement>("[role=treeitem]");
-      const btn = li?.querySelector<HTMLButtonElement>(":scope > div > button[data-toggle]");
+      const btn = li?.querySelector<HTMLButtonElement>(":scope > div > button[data-toggle]") ?? (li?.hasAttribute("data-section") ? li.querySelector<HTMLButtonElement>(":scope > button") : null);
       const isOpen = li?.getAttribute("aria-expanded") === "true";
       if (e.key === "ArrowRight" && btn && !isOpen) { e.preventDefault(); btn.click(); }
       if (e.key === "ArrowLeft" && btn && isOpen) { e.preventDefault(); btn.click(); }
@@ -126,7 +136,26 @@ export function NavTree({ schemeSlug, roots, preloaded, currentId }: {
     <div>
       {error && <p role="alert" className="px-3 py-1 text-xs text-danger">{error}</p>}
       <ul ref={treeRef} role="tree" aria-label="Scheme contents" className="space-y-px p-2" onKeyDown={onKeyDown}>
-        {render(roots, 0)}
+        {sections.map((sec) => {
+          const open = openSec.has(sec.key);
+          const toggleSection = () =>
+            setOpenSec((set) => { const n = new Set(set); if (n.has(sec.key)) n.delete(sec.key); else n.add(sec.key); return n; });
+          return (
+            <li key={sec.key} role="treeitem" aria-expanded={open} aria-selected={false} aria-level={1} data-section="">
+              <button
+                type="button"
+                data-tree-item="true"
+                onClick={toggleSection}
+                className="flex w-full items-start gap-0.5 rounded px-0.5 py-1 text-left text-[0.8125rem] font-semibold leading-snug hover:bg-surface-muted"
+              >
+                <ChevronRight className={cn("mt-0.5 size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} aria-hidden />
+                {sec.key !== "other" && <span className="mr-1 font-mono text-[0.75rem] text-muted-foreground">{sec.key}</span>}
+                {sec.title}
+              </button>
+              {open && <ul role="group">{render(sec.roots, 1)}</ul>}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

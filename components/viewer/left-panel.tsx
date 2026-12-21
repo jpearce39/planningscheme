@@ -4,6 +4,7 @@ import type { CurrentUser } from "@/lib/auth";
 import { withUserDb } from "@/lib/db";
 import { listBookmarks } from "@/lib/domain/engagement";
 import { navAncestors, schemeNavLevel, type SchemeSummary } from "@/lib/domain/schemes";
+import { groupIntoSections, sectionOf } from "@/lib/provisions/sections";
 import { NavTree, type TreeNode } from "./nav-tree";
 import { RecentlyViewed, SchemeSwitcher } from "./left-widgets";
 
@@ -17,14 +18,18 @@ export async function LeftPanel({ scheme, allSchemes, currentProvisionId, curren
   switchHrefs: Record<string, string>;
 }) {
   const userId = viewer?.id ?? null;
-  const { roots, preloaded, bookmarks } = await withUserDb(userId, async (tx) => {
+  const { roots, sections, openSections, preloaded, bookmarks } = await withUserDb(userId, async (tx) => {
     const roots = await schemeNavLevel(tx, scheme.id, null);
     const preloaded: Record<string, TreeNode[]> = {};
     if (currentProvisionId) {
       for (const a of await navAncestors(tx, currentProvisionId)) preloaded[a] = await schemeNavLevel(tx, scheme.id, a);
     }
+    // The section holding the current clause starts open: its root is an ancestor, or the clause itself.
+    const currentRoot = roots.find((r) => r.provisionId === currentProvisionId || preloaded[r.provisionId]);
+    const openSections = currentRoot ? [sectionOf(currentRoot.clauseNumber) ?? "other"] : [];
+    const sections = groupIntoSections(roots).map((s) => ({ key: s.key, title: s.title, roots: s.items }));
     const bookmarks = userId ? (await listBookmarks(tx, userId)).filter((b) => b.targetType === "provision" && b.href).slice(0, 6) : [];
-    return { roots, preloaded, bookmarks };
+    return { roots, sections, openSections, preloaded, bookmarks };
   });
 
   return (
@@ -45,7 +50,7 @@ export async function LeftPanel({ scheme, allSchemes, currentProvisionId, curren
           <Link href={`/schemes/${scheme.slug}`} className="hover:underline">Contents</Link>
         </h2>
         {roots.length ? (
-          <NavTree schemeSlug={scheme.slug} roots={roots} preloaded={preloaded} currentId={currentProvisionId} />
+          <NavTree schemeSlug={scheme.slug} sections={sections} openSections={openSections} preloaded={preloaded} currentId={currentProvisionId} />
         ) : (
           <p className="px-3 py-2 text-xs text-muted-foreground">No provisions have been imported for this scheme.</p>
         )}
