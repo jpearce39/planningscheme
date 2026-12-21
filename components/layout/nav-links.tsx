@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils";
 
 export const PRIMARY_NAV = [
   { href: "/schemes", label: "Planning schemes" },
-  { href: "/councils", label: "Councils" },
   { href: "/decisions", label: "Case law" },
   { href: "/compare", label: "Compare" },
   { href: "/search", label: "Search" },

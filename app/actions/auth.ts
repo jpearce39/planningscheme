@@ -5,7 +5,7 @@ import { z } from "zod";
 import { authProvider } from "@/lib/auth";
 import { clientIpHash, rateLimit, RATE_LIMIT_MESSAGE } from "@/lib/rate-limit";
 import { safeRedirectPath } from "@/lib/utils";
-import { type ActionState, zodState, str } from "@/lib/actions";
+import { type ActionState, zodState, str, echoValues } from "@/lib/actions";
 
 const passwordSchema = z.string().min(10, "Use at least 10 characters").max(200)
   .refine((p) => /[a-zA-Z]/.test(p) && /[0-9]/.test(p), "Include at least one letter and one number");
@@ -19,17 +19,19 @@ const signUpSchema = z.object({
 });
 
 export async function signUpAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  // Sent back with any rejection so the form keeps what was typed (never the password).
+  const values = echoValues(fd, ["email", "username", "displayName", "acceptTerms"]);
   const parsed = signUpSchema.safeParse({
     email: str(fd, "email"), password: str(fd, "password"), username: str(fd, "username"),
     displayName: str(fd, "displayName"), acceptTerms: str(fd, "acceptTerms"),
   });
-  if (!parsed.success) return zodState(parsed.error);
+  if (!parsed.success) return { ...zodState(parsed.error), values };
   // Mass account creation safeguard: per-IP limit.
-  if (!(await rateLimit("signUp", await clientIpHash()))) return { ok: false, error: RATE_LIMIT_MESSAGE };
+  if (!(await rateLimit("signUp", await clientIpHash()))) return { ok: false, error: RATE_LIMIT_MESSAGE, values };
   // Honeypot field (hidden from people, filled by naive bots).
   if (str(fd, "website")) return { ok: true, message: "Check your inbox to verify your email address." };
   const res = await authProvider().signUp(parsed.data);
-  if (!res.ok) return { ok: false, error: res.error };
+  if (!res.ok) return { ok: false, error: res.error, values };
   if (authProvider().name === "local") redirect("/dashboard?welcome=1");
   return { ok: true, message: res.message };
 }

@@ -13,6 +13,22 @@ export interface ActionState {
   id?: string;
   status?: string;
   redirectTo?: string;
+  /**
+   * What the person typed, sent back when the form is rejected so it can be
+   * shown again (React clears uncontrolled fields after an action). Never
+   * include passwords or other secrets.
+   */
+  values?: Record<string, string>;
+}
+
+/** Non-secret form values to send back with a rejected submission (each cut to 400 characters). */
+export function echoValues(fd: FormData, keys: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of keys) {
+    const v = fd.get(k);
+    if (typeof v === "string" && v) out[k] = v.slice(0, 400);
+  }
+  return out;
 }
 
 export function zodState(err: ZodError): ActionState {

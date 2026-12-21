@@ -46,13 +46,13 @@ export function SignUpForm() {
   return (
     <form action={action} className="space-y-4" noValidate>
       <Field label="Email" htmlFor="email" hint="Kept private. Never shown on your profile." error={state.fieldErrors?.email}>
-        <Input id="email" name="email" type="email" autoComplete="email" required {...inv(state, "email")} />
+        <Input id="email" name="email" type="email" autoComplete="email" required defaultValue={state.values?.email} {...inv(state, "email")} />
       </Field>
       <Field label="Username" htmlFor="username" hint="3–30 lowercase letters, numbers or underscores. Shown publicly." error={state.fieldErrors?.username}>
-        <Input id="username" name="username" autoComplete="username" required pattern="[a-z0-9_]{3,30}" {...inv(state, "username")} />
+        <Input id="username" name="username" autoComplete="username" required pattern="[a-z0-9_]{3,30}" defaultValue={state.values?.username} {...inv(state, "username")} />
       </Field>
       <Field label="Display name" htmlFor="displayName" error={state.fieldErrors?.displayName}>
-        <Input id="displayName" name="displayName" autoComplete="nickname" required maxLength={80} {...inv(state, "displayName")} />
+        <Input id="displayName" name="displayName" autoComplete="nickname" required maxLength={80} defaultValue={state.values?.displayName} {...inv(state, "displayName")} />
       </Field>
       <Field label="Password" htmlFor="password" hint="At least 10 characters, including a letter and a number." error={state.fieldErrors?.password}>
         <Input id="password" name="password" type="password" autoComplete="new-password" required minLength={10} {...inv(state, "password")} />
@@ -63,7 +63,7 @@ export function SignUpForm() {
       </div>
       <div className="space-y-1">
         <label className="flex items-start gap-2 text-sm">
-          <Checkbox name="acceptTerms" required className="mt-0.5" aria-describedby={state.fieldErrors?.acceptTerms ? "acceptTerms-error" : undefined} />
+          <Checkbox name="acceptTerms" required defaultChecked={!!state.values?.acceptTerms} className="mt-0.5" aria-describedby={state.fieldErrors?.acceptTerms ? "acceptTerms-error" : undefined} />
           <span>
             I have read the <Link className="underline" href="/guidelines">community guidelines</Link>, the{" "}
             <Link className="underline" href="/legal">disclaimer</Link> and the <Link className="underline" href="/privacy">privacy notice</Link>.
