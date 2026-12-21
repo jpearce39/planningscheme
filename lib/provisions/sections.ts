@@ -10,11 +10,20 @@ export function sectionOf(clauseNumber: string | null | undefined): string | nul
 }
 
 /**
- * Section headings as the official planning schemes site shows them.
+ * Section headings as the official planning schemes site shows them
+ * (planning-schemes.app.planning.vic.gov.au, ordinance contents, December 2026).
  * A section that is missing here falls back to the title of its own
  * top-level clause (e.g. clause 10), or to "Clauses 30–39".
  */
-export const SECTION_TITLES: Record<string, string> = {};
+export const SECTION_TITLES: Record<string, string> = {
+  "00": "PURPOSE AND VISION",
+  "10": "PLANNING POLICY FRAMEWORK",
+  "30": "ZONES",
+  "40": "OVERLAYS",
+  "50": "PARTICULAR PROVISIONS",
+  "60": "GENERAL PROVISIONS",
+  "70": "OPERATIONAL PROVISIONS",
+};
 
 export interface Section<T> {
   key: string;
