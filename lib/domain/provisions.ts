@@ -147,7 +147,7 @@ export async function relatedProvisions(db: Queryable, provisionId: string, sche
       select r.from_provision_id, r.relationship::text, 'incoming' from public.provision_relationships r where r.to_provision_id = ${provisionId}
       union all
       select p.id, 'schedule_to', 'incoming' from public.provisions p
-        where p.applies_to_id = ${provisionId} and p.provision_type in ('zone_schedule','overlay_schedule')
+        where p.applies_to_id = ${provisionId}
       union all
       select p.applies_to_id, 'schedule_to', 'outgoing' from public.provisions p
         where p.id = ${provisionId} and p.applies_to_id is not null
@@ -164,14 +164,13 @@ export async function relatedProvisions(db: Queryable, provisionId: string, sche
     order by p.id, rel.relationship`;
 }
 
-/** Schedules (owned by the given scheme) that apply to a provision. */
+/** Schedules (owned by the given scheme) that apply to a provision: zone and overlay schedules, and schedules to other clauses such as 51.01 or 52.17. */
 export async function schedulesFor(db: Queryable, provisionId: string, schemeId: string) {
   return db<{ id: string; slug: string; clauseNumber: string | null; title: string; scheduleNumber: string | null }[]>`
     select p.id, sp.slug, p.clause_number, p.title, p.schedule_number
     from public.provisions p
     join public.scheme_provisions sp on sp.provision_id = p.id and sp.scheme_id = ${schemeId}
     where p.owner_scheme_id = ${schemeId}
-      and p.provision_type in ('zone_schedule','overlay_schedule')
       and (p.applies_to_id = ${provisionId} or exists (
         select 1 from public.provision_relationships r
         where r.from_provision_id = p.id and r.to_provision_id = ${provisionId} and r.relationship = 'schedule_to'))

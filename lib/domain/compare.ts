@@ -51,7 +51,7 @@ export async function compareProvision(db: Queryable, clauseSlug: string, scheme
     const [sp] = await db<{ slug: string }[]>`select slug from public.scheme_provisions where scheme_id = ${scheme.id} and provision_id = ${provision.id}`;
     const locals = await db<LocalProvisionForCompare[]>`
       select p.id, p.slug, p.clause_number, p.title, p.provision_type::text as provision_type, p.schedule_number,
-             case when p.provision_type in ('zone_schedule','overlay_schedule') then 'schedule_to' else 'local_variation_of' end as relationship,
+             case when p.provision_type in ('zone_schedule','overlay_schedule') or p.applies_to_id = ${provision.id} then 'schedule_to' else 'local_variation_of' end as relationship,
              v.version_label, v.content_text, v.availability::text as availability, v.source_url, v.verification_status::text as verification_status
       from public.provisions p
       left join public.provision_versions v on v.provision_id = p.id and v.is_current

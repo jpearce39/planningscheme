@@ -65,14 +65,15 @@ export interface NavNode {
 
 /**
  * Navigation nodes for one level of a scheme's hierarchy. A node's parent
- * is its parent provision, or for schedules, the provision it applies to.
+ * is its parent provision, or for schedules (of any clause, not only zones
+ * and overlays), the provision it applies to.
  * Loaded lazily so whole schemes are never sent to the browser.
  */
 export async function schemeNavLevel(db: Queryable, schemeId: string, parentId: string | null): Promise<NavNode[]> {
   return db<NavNode[]>`
     with nodes as (
       select p.id, sp.slug, p.clause_number, p.title, p.provision_type, sp.sort_key,
-             coalesce(p.parent_id, case when p.provision_type in ('zone_schedule','overlay_schedule') then p.applies_to_id end) as nav_parent,
+             coalesce(p.parent_id, p.applies_to_id) as nav_parent,
              p.owner_scheme_id is not null as is_local
       from public.scheme_provisions sp
       join public.provisions p on p.id = sp.provision_id
@@ -104,7 +105,7 @@ export interface ContentsNode {
 export async function schemeContents(db: Queryable, schemeId: string): Promise<ContentsNode[]> {
   const rows = await db<{ provisionId: string; slug: string; clauseNumber: string | null; title: string; isLocal: boolean; navParent: string | null }[]>`
     select p.id as provision_id, sp.slug, p.clause_number, p.title, p.owner_scheme_id is not null as is_local,
-           coalesce(p.parent_id, case when p.provision_type in ('zone_schedule','overlay_schedule') then p.applies_to_id end) as nav_parent
+           coalesce(p.parent_id, p.applies_to_id) as nav_parent
     from public.scheme_provisions sp
     join public.provisions p on p.id = sp.provision_id
     where sp.scheme_id = ${schemeId} and p.status = 'active'
@@ -125,10 +126,10 @@ export async function schemeContents(db: Queryable, schemeId: string): Promise<C
 export async function navAncestors(db: Queryable, provisionId: string): Promise<string[]> {
   const rows = await db<{ id: string }[]>`
     with recursive chain as (
-      select p.id, coalesce(p.parent_id, case when p.provision_type in ('zone_schedule','overlay_schedule') then p.applies_to_id end) as up, 0 as depth
+      select p.id, coalesce(p.parent_id, p.applies_to_id) as up, 0 as depth
       from public.provisions p where p.id = ${provisionId}
       union all
-      select p.id, coalesce(p.parent_id, case when p.provision_type in ('zone_schedule','overlay_schedule') then p.applies_to_id end), c.depth + 1
+      select p.id, coalesce(p.parent_id, p.applies_to_id), c.depth + 1
       from public.provisions p join chain c on p.id = c.up
       where c.depth < 12
     )
