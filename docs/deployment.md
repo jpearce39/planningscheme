@@ -53,13 +53,15 @@ Nothing in this repository deploys automatically. These steps need your own Verc
 
 `AUTH_SECRET` and `PLANTHREAD_ALLOW_LOCAL_AUTH` are not needed with Supabase Auth. The local provider refuses to run in production.
 
-3. Crons are defined in `vercel.json`:
+3. `vercel.json` pins the server functions to Vercel's Sydney region (`syd1`), next to the Supabase project in `ap-southeast-2`. Without it Vercel runs them in Washington DC (`iad1`), and each database round trip crosses the Pacific: pages that make 20 to 30 queries take several seconds. If the Supabase project is in another region, change `regions` to the nearest Vercel region.
+
+4. Crons are defined in `vercel.json`:
    - email outbox: daily (18:11 UTC)
    - ingestion: daily (17:23 UTC)
 
    Both are daily so the project deploys on Vercel's Hobby plan, which rejects more frequent crons. Once notification email is turned on, a paid plan can run the email cron hourly (`11 * * * *`), or an external scheduler can call `/api/cron/email` with the `Authorization: Bearer $CRON_SECRET` header.
 
-4. Deploy. Then check `https://<your-domain>/api/health`. It reports whether the database is reachable.
+5. Deploy. Then check `https://<your-domain>/api/health`. It reports whether the database is reachable.
 
 ## 3. Content
 

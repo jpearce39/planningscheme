@@ -22,7 +22,10 @@ export async function LeftPanel({ scheme, allSchemes, currentProvisionId, curren
     const roots = await schemeNavLevel(tx, scheme.id, null);
     const preloaded: Record<string, TreeNode[]> = {};
     if (currentProvisionId) {
-      for (const a of await navAncestors(tx, currentProvisionId)) preloaded[a] = await schemeNavLevel(tx, scheme.id, a);
+      // One level per ancestor, fetched together (one round trip, not one per level).
+      const ancestors = await navAncestors(tx, currentProvisionId);
+      const levels = await Promise.all(ancestors.map((a) => schemeNavLevel(tx, scheme.id, a)));
+      ancestors.forEach((a, i) => { preloaded[a] = levels[i]!; });
     }
     // The section holding the current clause starts open: its root is an ancestor, or the clause itself.
     const currentRoot = roots.find((r) => r.provisionId === currentProvisionId || preloaded[r.provisionId]);
